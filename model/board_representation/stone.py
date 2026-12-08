@@ -6,4 +6,6 @@ from enum import Enum
 class Stone(Enum):
     """Represents the state of a board intersection."""
 
-    pass
+    EMPTY = "empty"
+    WHITE = "white"
+    BLACK = "black"
