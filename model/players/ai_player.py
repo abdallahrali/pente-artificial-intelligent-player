@@ -1,9 +1,31 @@
 """AI player implementation backed by MinimaxAI."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Optional
+
 from model.players.player import Player
+
+if TYPE_CHECKING:
+    from model.board_representation.board import Board
+    from model.board_representation.move import Move
+    from model.board_representation.stone import Stone
+    from service.ai_engine.minimax_ai import MinimaxAI
 
 
 class AIPlayer(Player):
     """Represents an AI-controlled Pente player."""
 
-    pass
+    def __init__(
+        self,
+        name: str,
+        color: Stone,
+        ai: Optional[MinimaxAI] = None,
+        captured_pairs: int = 0,
+    ) -> None:
+        """Initialize an AI player linked to a MinimaxAI engine."""
+        pass
+
+    def make_move(self, board: Board) -> Optional[Move]:
+        """Compute and return the best move using MinimaxAI."""
+        pass
