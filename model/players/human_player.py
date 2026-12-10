@@ -1,10 +1,9 @@
 """Human player implementation."""
 
 from __future__ import annotations
-
 from typing import TYPE_CHECKING, Optional
-
 from model.players.player import Player
+from model.game_management.game import Game
 
 if TYPE_CHECKING:
     from model.board_representation.board import Board
@@ -15,10 +14,11 @@ if TYPE_CHECKING:
 class HumanPlayer(Player):
     """Represents a human-controlled Pente player."""
 
-    def __init__(self, name: str, color: Stone, captured_pairs: int = 0) -> None:
+    def __init__(self, name, color: Stone, captured_pairs: int = 0) -> None:
         """Initialize a human player."""
-        pass
+        super().__init__(name, color, captured_pairs)
 
     def make_move(self, board: Board) -> Optional[Move]:
-        """Return the move selected by the human player for the given board."""
-        pass
+        """Return None since human moves are supplied directly by the GUI controller."""
+        return None
+

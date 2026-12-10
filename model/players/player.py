@@ -10,13 +10,15 @@ if TYPE_CHECKING:
     from model.board_representation.move import Move
     from model.board_representation.stone import Stone
 
-
 class Player(ABC):
     """Abstract base class for a Pente player."""
 
-    def __init__(self, name: str, color: Stone, captured_pairs: int = 0) -> None:
+
+    def __init__(self, name, color: Stone, captured_pairs: int = 0) -> None:
         """Initialize a player with a name, stone color, and captured pairs count."""
-        pass
+        self._name = name
+        self._color = color
+        self._captured_pairs = captured_pairs
 
     @abstractmethod
     def make_move(self, board: Board) -> Optional[Move]:
@@ -25,8 +27,8 @@ class Player(ABC):
 
     def get_color(self) -> Stone:
         """Return the stone color assigned to this player."""
-        pass
+        return self._color
 
     def get_captured_pairs(self) -> int:
         """Return the number of opponent pairs captured by this player."""
-        pass
+        return self._captured_pairs

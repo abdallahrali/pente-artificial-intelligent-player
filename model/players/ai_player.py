@@ -16,16 +16,13 @@ if TYPE_CHECKING:
 class AIPlayer(Player):
     """Represents an AI-controlled Pente player."""
 
-    def __init__(
-        self,
-        name: str,
-        color: Stone,
-        ai: Optional[MinimaxAI] = None,
-        captured_pairs: int = 0,
-    ) -> None:
+    def __init__(self, name, color: Stone, ai: Optional[MinimaxAI] = None, captured_pairs: int = 0) -> None:
         """Initialize an AI player linked to a MinimaxAI engine."""
-        pass
+        super().__init__(name, color, captured_pairs)
+        self._ai = ai
 
     def make_move(self, board: Board) -> Optional[Move]:
         """Compute and return the best move using MinimaxAI."""
-        pass
+        if self._ai is None:
+            return None
+        return self._ai.find_best_move(board, self._color)
