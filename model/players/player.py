@@ -20,11 +20,6 @@ class Player(ABC):
         self._color = color
         self._captured_pairs = captured_pairs
 
-    @abstractmethod
-    def make_move(self, board: Board) -> Optional[Move]:
-        """Determine and return the player's next move for the given board."""
-        pass
-
     def get_color(self) -> Stone:
         """Return the stone color assigned to this player."""
         return self._color
@@ -32,3 +27,11 @@ class Player(ABC):
     def get_captured_pairs(self) -> int:
         """Return the number of opponent pairs captured by this player."""
         return self._captured_pairs
+
+    def add_captured_pairs(self, count: int) -> None:
+        """Add newly captured opponent pairs to this player's total."""
+        self._captured_pairs += count
+
+    def reset_captured_pairs(self) -> None:
+        """Reset this player's captured pairs count to zero."""
+        self._captured_pairs = 0

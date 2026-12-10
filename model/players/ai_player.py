@@ -21,8 +21,8 @@ class AIPlayer(Player):
         super().__init__(name, color, captured_pairs)
         self._ai = ai
 
-    def make_move(self, board: Board) -> Optional[Move]:
+    def make_move(self, board: Board, other_player: Player) -> Optional[Move]:
         """Compute and return the best move using MinimaxAI."""
         if self._ai is None:
             return None
-        return self._ai.find_best_move(board, self._color)
+        return self._ai.find_best_move(board, self._color, self.get_captured_pairs(), other_player.get_captured_pairs())

@@ -18,7 +18,3 @@ class HumanPlayer(Player):
         """Initialize a human player."""
         super().__init__(name, color, captured_pairs)
 
-    def make_move(self, board: Board) -> Optional[Move]:
-        """Return None since human moves are supplied directly by the GUI controller."""
-        return None
-

@@ -12,7 +12,7 @@ class MinimaxAI:
 
     search_depth: int = 0
 
-    def find_best_move(self, board: Board, player: Stone) -> Move:
+    def find_best_move(self, board: Board, player: Stone, player_captures,  otherplayer_captures) -> Move:
         """Search for the best move for the given player."""
         pass
 
