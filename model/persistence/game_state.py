@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from typing import TYPE_CHECKING, Optional
 
 if TYPE_CHECKING:
@@ -22,4 +23,11 @@ class GameState:
         game_status: Optional[GameStatus] = None,
     ) -> None:
         """Initialize a serializable snapshot of the match state."""
-        pass
+        self.board: Optional[Board]=(
+            board.copy()
+            if board is not None and hasattr(board,"copy")
+            else copy.deepcopy(board)
+        )
+        self.players: Optional[list[Player]]=copy.deepcopy(players)
+        self.current_player_color: Optional[Stone] = current_player_color
+        self.game_status: Optional[GameStatus]=game_status
