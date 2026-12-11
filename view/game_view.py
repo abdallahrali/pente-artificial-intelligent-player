@@ -69,6 +69,8 @@ class GameView:
 
       
         self.canvas.bind("<Button-1>", self.on_canvas_click)
+        self.canvas.bind("<Motion>", self.on_canvas_hover)
+        self.canvas.bind("<Leave>", self.on_canvas_leave)
 
   
         self.draw_board()
@@ -136,6 +138,34 @@ class GameView:
         messagebox.showinfo(title, message)
 
     # --- EVENT HANDLERS  ---
+
+    def on_canvas_hover(self, event):
+        """Highlight the hovered intersection if the human player can play there."""
+        self.canvas.delete("hover_marker")
+        if self.controller is None or not hasattr(self.controller, "can_play_at"):
+            return
+
+        col = round((event.x - self.margin) / self.cell_size)
+        row = round((event.y - self.margin) / self.cell_size)
+
+        if 0 <= row < self.board_size and 0 <= col < self.board_size:
+            if self.controller.can_play_at(row, col):
+                x = self.margin + col * self.cell_size
+                y = self.margin + row * self.cell_size
+                r = self.stone_radius
+                self.canvas.create_oval(
+                    x - r,
+                    y - r,
+                    x + r,
+                    y + r,
+                    outline="#202020",
+                    width=2,
+                    tags="hover_marker",
+                )
+
+    def on_canvas_leave(self, _event):
+        """Clear the hover marker when the cursor leaves the board."""
+        self.canvas.delete("hover_marker")
 
     def on_canvas_click(self, event):
         """Converts pixel (x, y) click into grid (row, col) and notifies controller."""

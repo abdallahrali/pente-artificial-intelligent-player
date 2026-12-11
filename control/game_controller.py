@@ -18,6 +18,7 @@ from model.game_management.game import Game
 from model.players.ai_player import AIPlayer
 from model.players.human_player import HumanPlayer
 from service.ai_engine.minimax_ai import MinimaxAI
+from service.game_rules.pente_rules import PenteRules
 from service.persistence.game_persistence import GamePersistence
 
 
@@ -112,6 +113,16 @@ class GameController:
 
         if self.game.get_game_status() == GameStatus.IN_PROGRESS and self._is_ai_turn():
             self._schedule_ai_turn()
+
+    def can_play_at(self, row: int, col: int) -> bool:
+        """Return True if a human player can currently play at (row, col)."""
+        if self._ai_thinking:
+            return False
+        if self.game.get_game_status() != GameStatus.IN_PROGRESS:
+            return False
+        if self._is_ai_turn():
+            return False
+        return PenteRules.is_valid_move(self.game.board, Move(row, col))
 
     def request_ai_move(self) -> Optional[Move]:
         """Compute and apply a move for the current AI player."""
