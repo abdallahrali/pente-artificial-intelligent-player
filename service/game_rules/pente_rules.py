@@ -36,7 +36,22 @@ class PenteRules:
         row, col = move.get_row(), move.get_col()
         if not board.in_bounds(row, col):
             return False
-        return board.is_empty(row, col)
+        if not board.is_empty(row, col):
+            return False
+        if PenteRules._is_board_empty(board):
+            center = board._size // 2
+            return row == center and col == center
+        return True
+
+    @staticmethod
+    def _is_board_empty(board: Board) -> bool:
+        """Return True when no stones have been placed on the board yet."""
+        size = board._size
+        for r in range(size):
+            for c in range(size):
+                if not board.is_empty(r, c):
+                    return False
+        return True
 
     @staticmethod
     def apply_captures(board: Board, move: Move, color: Stone) -> int:

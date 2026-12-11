@@ -34,6 +34,9 @@ class MinimaxAI:
         if not legal_moves:
             return None
 
+        if len(legal_moves) == 1:
+            return legal_moves[0]
+
         return self.iterative_deepening(board, player, legal_moves, self.search_depth)
 
     def iterative_deepening(self, board: Board, player: Stone, legal_moves: list[Move], max_depth: int) -> Move | None:

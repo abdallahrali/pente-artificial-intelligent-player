@@ -24,6 +24,9 @@ class MoveGenerator:
                 if board.is_empty(row, col):
                     empty_coords.append((row, col))
 
+        if len(empty_coords) == size*size:
+            return [Move(center, center)]
+
         # Order moves closest to the center first to improve alpha-beta pruning
         empty_coords.sort(key=lambda pos: abs(pos[0] - center) + abs(pos[1] - center))
         return [Move(row, col) for row, col in empty_coords]

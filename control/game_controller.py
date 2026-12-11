@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import os
 import threading
 from typing import TYPE_CHECKING, Optional, Union
 
@@ -53,23 +54,29 @@ class GameController:
         self._ai_thinking: bool = False
         self._session_version: int = 0
 
-    def start_new_game(self, mode: str = "PvAI", difficulty: str = "Medium") -> None:
+    def start_new_game(self, mode: str = "PvAI", difficulty: str = "Medium", human_color: Stone = Stone.WHITE) -> None:
         """Configure players for the chosen mode/difficulty, start a match, and refresh the view."""
         self._session_version += 1
         self._ai_thinking = False
 
         if mode == "PvP":
             self.game.players = [
-                HumanPlayer("Black", Stone.BLACK),
                 HumanPlayer("White", Stone.WHITE),
+                HumanPlayer("Black", Stone.BLACK),
             ]
         else:
             depth = self._DIFFICULTY_DEPTHS.get(difficulty, 2)
             ai_engine = self._create_minimax_ai(depth)
-            self.game.players = [
-                HumanPlayer("Black", Stone.BLACK),
-                AIPlayer("White (AI)", Stone.WHITE, ai=ai_engine),
-            ]
+            if human_color == Stone.WHITE:
+                self.game.players = [
+                    HumanPlayer("White", Stone.WHITE),
+                    AIPlayer("Black (AI)", Stone.BLACK, ai=ai_engine),
+                ]
+            else:
+                self.game.players = [
+                    AIPlayer("White (AI)", Stone.WHITE, ai=ai_engine),
+                    HumanPlayer("Black", Stone.BLACK),
+                ]
 
         self.game.start_game()
         self.update_game_display()
@@ -151,24 +158,80 @@ class GameController:
             else:
                 raise
 
-    def load_session(self) -> None:
+    def load_session(self, show_feedback: bool = True) -> None:
         """Load a GameState snapshot from disk via GamePersistence and restore the match."""
         try:
             snapshot = self.persistence.load_game()
             self._session_version += 1
             self._ai_thinking = False
             self.game.restore(snapshot)
+            self._sync_view_controls()
             self.update_game_display()
-            if self.view is not None:
+            if show_feedback and self.view is not None:
                 self.view.show_message("Load Game", "Game loaded successfully.")
 
             if self.game.get_game_status() == GameStatus.IN_PROGRESS and self._is_ai_turn():
                 self._schedule_ai_turn()
         except Exception as exc:
-            if self.view is not None:
+            if show_feedback and self.view is not None:
                 self.view.show_message("Load Error", f"Failed to load game: {exc}")
             else:
                 raise
+
+    def initialize_session(self) -> None:
+        """Load the last saved game on startup if present, otherwise start a new game."""
+        save_path = getattr(self.persistence, "save_file_path", "")
+        if save_path and os.path.exists(save_path):
+            try:
+                self.load_session(show_feedback=False)
+                return
+            except Exception:
+                pass
+
+        mode = self.view.mode_var.get() if self.view is not None and hasattr(self.view, "mode_var") else "PvAI"
+        difficulty = self.view.diff_var.get() if self.view is not None and hasattr(self.view, "diff_var") else "Medium"
+        human_color = (
+            self.view.get_selected_color()
+            if self.view is not None and hasattr(self.view, "get_selected_color")
+            else Stone.WHITE
+        )
+        self.start_new_game(mode=mode, difficulty=difficulty, human_color=human_color)
+
+    def has_active_moves(self) -> bool:
+        """Return True if a match is in progress and at least one stone is on the board."""
+        if self.game.get_game_status() != GameStatus.IN_PROGRESS:
+            return False
+        board = self.game.board
+        size = getattr(board, "_size", 19)
+        for r in range(size):
+            for c in range(size):
+                if not board.is_empty(r, c):
+                    return True
+        return False
+
+    def _sync_view_controls(self) -> None:
+        """Sync the view's mode, difficulty, and color widgets with the current game players."""
+        if self.view is None or not hasattr(self.view, "sync_controls"):
+            return
+
+        ai_player = next((p for p in self.game.players if isinstance(p, AIPlayer)), None)
+        human_player = next((p for p in self.game.players if isinstance(p, HumanPlayer)), None)
+
+        if ai_player is not None:
+            mode = "PvAI"
+            human_color = (
+                "Black"
+                if human_player is not None and human_player.get_color() == Stone.BLACK
+                else "White"
+            )
+            depth = getattr(getattr(ai_player, "_ai", None), "search_depth", 2)
+            difficulty = next(
+                (name for name, d in self._DIFFICULTY_DEPTHS.items() if d == depth),
+                "Medium",
+            )
+            self.view.sync_controls(mode=mode, difficulty=difficulty, human_color=human_color)
+        elif self.game.players:
+            self.view.sync_controls(mode="PvP")
 
     def _create_minimax_ai(self, depth: int) -> MinimaxAI:
         """Instantiate MinimaxAI with the requested search depth."""

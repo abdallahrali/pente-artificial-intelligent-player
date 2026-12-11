@@ -43,12 +43,12 @@ class Game:
         for player in self.players:
             player.reset_captured_pairs()
 
-        black_player = next(
-            (p for p in self.players if p.get_color() == Stone.BLACK),
+        white_player = next(
+            (p for p in self.players if p.get_color() == Stone.WHITE),
             None,
         )
-        if black_player is not None:
-            self.current_player = black_player
+        if white_player is not None:
+            self.current_player = white_player
         else:
             self.current_player = self.players[0] if self.players else None
 

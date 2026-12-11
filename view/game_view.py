@@ -2,6 +2,8 @@
 import tkinter as tk
 from tkinter import messagebox
 
+from model.board_representation.stone import Stone
+
 class GameView:
 
     """Tkinter-based graphical interface for rendering the Pente board and controls."""
@@ -30,7 +32,15 @@ class GameView:
         # AI Difficulty
         tk.Label(top_frame, text="Difficulty:", bg="#f0f0f0").pack(side=tk.LEFT)
         self.diff_var = tk.StringVar(value="Medium")
-        tk.OptionMenu(top_frame, self.diff_var, "Easy", "Medium", "Hard").pack(side=tk.LEFT, padx=(2, 12))
+        tk.OptionMenu(top_frame, self.diff_var, "Easy", "Medium", "Hard").pack(side=tk.LEFT, padx=(2, 10))
+
+        # Human Stone Color (PvAI)
+        self.color_var = tk.StringVar(value="White")
+        self.color_button = tk.Button(
+            top_frame, text="Play: White", command=self.on_toggle_color
+        )
+        self.color_button.pack(side=tk.LEFT, padx=(0, 10))
+        self.mode_var.trace_add("write", self._on_mode_change)
 
         # Action Buttons
         tk.Button(top_frame, text="New Game", command=self.on_new_game).pack(side=tk.LEFT, padx=3)
@@ -42,7 +52,7 @@ class GameView:
         status_frame.pack(fill=tk.X)
 
         self.turn_label = tk.Label(
-            status_frame, text="Turn: Black", font=("Arial", 11, "bold"), bg="#e4e4e4"
+            status_frame, text="Turn: White", font=("Arial", 11, "bold"), bg="#e4e4e4"
         )
         self.turn_label.pack(side=tk.LEFT)
 
@@ -64,9 +74,12 @@ class GameView:
         self.draw_board()
 
     def set_controller(self, controller):
-        """Allows Member 6 to attach the controller after creating the view."""
+        """Attach the controller and resume the last saved game if available."""
         self.controller = controller
-        self.on_new_game()
+        if hasattr(controller, "initialize_session"):
+            controller.initialize_session()
+        else:
+            self.on_new_game()
 
     def draw_board(self):
         """Draws the 19x19 grid lines and traditional Pente star points."""
@@ -134,17 +147,57 @@ class GameView:
             if self.controller:
                 self.controller.handle_player_move(row, col)
             else:
-                # Temporary visual test
-                print(f"Clicked intersection: row={row}, col={col}")
-                self._draw_stone(row, col, "black")
+                print(f"Can't find the controller.")
+
+    def on_toggle_color(self):
+        """Toggle the human player's stone color in PvAI mode and start a new game."""
+        if (
+            self.controller is not None
+            and hasattr(self.controller, "has_active_moves")
+            and self.controller.has_active_moves()
+        ):
+            confirmed = messagebox.askyesno(
+                "Switch Color",
+                "Switching color will start a new game. Continue?",
+            )
+            if not confirmed:
+                return
+
+        new_color = "Black" if self.color_var.get() == "White" else "White"
+        self.color_var.set(new_color)
+        self.color_button.config(text=f"Play: {new_color}")
+        self.on_new_game()
+
+    def sync_controls(self, mode, difficulty=None, human_color=None):
+        """Synchronize top-bar controls to match a loaded game state."""
+        self.mode_var.set(mode)
+        if difficulty is not None:
+            self.diff_var.set(difficulty)
+        if human_color is not None:
+            self.color_var.set(human_color)
+            self.color_button.config(text=f"Play: {human_color}")
+
+    def _on_mode_change(self, *_args):
+        """Enable the color toggle button only when PvAI mode is selected."""
+        state = tk.NORMAL if self.mode_var.get() == "PvAI" else tk.DISABLED
+        self.color_button.config(state=state)
+
+    def get_selected_color(self) -> Stone:
+        """Return the selected human stone color as a Stone enum."""
+        return Stone.BLACK if self.color_var.get() == "Black" else Stone.WHITE
 
     def on_new_game(self):
         mode = self.mode_var.get()
         difficulty = self.diff_var.get()
+        human_color = self.color_var.get()
         if self.controller:
-            self.controller.start_new_game(mode=mode, difficulty=difficulty)
+            self.controller.start_new_game(
+                mode=mode,
+                difficulty=difficulty,
+                human_color=self.get_selected_color(),
+            )
         else:
-            print(f"New Game clicked | Mode: {mode} | Difficulty: {difficulty}")
+            print(f"Can't find the controller")
             self.draw_board()
 
     def on_save(self):
