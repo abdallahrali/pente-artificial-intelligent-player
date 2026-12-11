@@ -54,17 +54,17 @@ class PenteRules:
         return True
 
     @staticmethod
-    def apply_captures(board: Board, move: Move, color: Stone) -> int:
-        """Apply captures resulting from a move; returns number of pairs captured."""
+    def apply_captures(board: Board, move: Move, color: Stone) -> list[Move]:
+        """Apply captures resulting from a move; returns list of captured positions as Moves for undo."""
         if board is None or move is None or color == Stone.EMPTY:
-            return 0
+            return []
 
         row, col = move.get_row(), move.get_col()
         if not board.in_bounds(row, col):
-            return 0
+            return []
 
         opponent = Stone.BLACK if color == Stone.WHITE else Stone.WHITE
-        captured_pairs = 0
+        captured_moves: list[Move] = []
 
         for dr, dc in PenteRules._CAPTURE_DIRECTIONS:
             r1, c1 = row + dr, col + dc
@@ -81,9 +81,10 @@ class PenteRules:
             ):
                 board.remove_stone(r1, c1)
                 board.remove_stone(r2, c2)
-                captured_pairs += 1
+                captured_moves.append(Move(r1, c1))
+                captured_moves.append(Move(r2, c2))
 
-        return captured_pairs
+        return captured_moves
 
     @staticmethod
     def check_winner(board: Board, player: Player) -> bool:

@@ -66,7 +66,8 @@ class Game:
         player_color = self.current_player.get_color()
         self.board.place_stone(move, player_color)
 
-        captured_pairs = PenteRules.apply_captures(self.board, move, player_color) or 0
+        captured_moves = PenteRules.apply_captures(self.board, move, player_color)
+        captured_pairs = len(captured_moves) // 2
         if captured_pairs > 0:
             self.current_player.add_captured_pairs(captured_pairs)
 

@@ -18,10 +18,11 @@ class SearchTimeout(Exception):
 class MinimaxAI:
     """Computes best moves using minimax search with alpha-beta pruning."""
 
-    def __init__(self, time_limit: int = 2, search_depth: int = 4):
+    def __init__(self, time_limit: int = 2, search_depth: int = 4, evaluator=HeuristicEvaluator):
         """Initialize the AI with configuration parameters."""
         self.time_limit = time_limit
         self.search_depth = search_depth
+        self.evaluator = evaluator
         self._deadline = 0.0
         self._nodes = 0
 
@@ -80,19 +81,25 @@ class MinimaxAI:
 
 
         if depth == 0:
-            return HeuristicEvaluator.evaluate_board(board, current_player, my_captures, opp_captures)
+            return self.evaluator.evaluate_board(board, current_player, my_captures, opp_captures)
 
         legal_moves = MoveGenerator.generate_legal_moves(board)
         if not legal_moves:
-            return HeuristicEvaluator.evaluate_board(board, current_player, my_captures, opp_captures)
+            return self.evaluator.evaluate_board(board, current_player, my_captures, opp_captures)
 
         next_player = Stone.WHITE if current_player == Stone.BLACK else Stone.BLACK
         best_score = float('-inf')
 
         for move in legal_moves:
-            new_board = board.copy()
-            captured = PenteRules.apply_captures(new_board, move, current_player)
-            score = -self.minimax(new_board, depth - 1, -beta, -alpha, next_player, opp_captures, my_captures + captured)
+            board.place_stone(move, current_player)
+            try:
+                captured_moves = PenteRules.apply_captures(board, move, current_player)
+                captured_pairs = len(captured_moves) // 2
+                score = -self.minimax(board, depth - 1, -beta, -alpha, next_player, opp_captures, my_captures + captured_pairs)
+            finally:
+                for cap_move in captured_moves:
+                    board.place_stone(cap_move, next_player)
+                board.remove_stone(move.get_row(), move.get_col())
 
             best_score = max(best_score, score)
             alpha = max(alpha, best_score)
