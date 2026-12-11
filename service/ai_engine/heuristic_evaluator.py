@@ -1,7 +1,5 @@
 """Board evaluation heuristics for the AI engine."""
 
-from queue import Empty
-
 from model.board_representation.board import Board
 from model.board_representation.stone import Stone
 
@@ -110,7 +108,7 @@ class HeuristicEvaluator:
         opponent = Stone.BLACK if player is Stone.WHITE else Stone.WHITE
         player_score = HeuristicEvaluator.evaluate_patterns(board, player) + HeuristicEvaluator.evaluate_captures(board, player, player_captures)
         opponent_score = HeuristicEvaluator.evaluate_patterns(board, opponent) + HeuristicEvaluator.evaluate_captures(board, opponent, opponent_captures)
-        total_score = player_score-opponent_score
+        total_score = player_score-opponent_score*2
         return total_score
     
     @staticmethod
@@ -125,7 +123,7 @@ class HeuristicEvaluator:
                     for step in range(6):
                         if curr_i < 0 or curr_j < 0 or curr_i >= board_length or curr_j >= board_length:
                             curr_stone = 3
-                        elif board_grid[curr_i][curr_j] == Stone.Empty:
+                        elif board_grid[curr_i][curr_j] == Stone.EMPTY:
                             curr_stone = 0
                         elif board_grid[curr_i][curr_j] == player:
                             curr_stone = 1

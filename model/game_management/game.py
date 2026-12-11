@@ -23,17 +23,15 @@ class Game:
         board: Optional[Board] = None,
         current_player: Optional[Player] = None,
         players: Optional[list[Player]] = None,
-        rules: Optional[PenteRules] = None,
         game_status: Optional[GameStatus] = None,
     ) -> None:
 
     
-        """Initialize the game with board, players, rules engine, and status."""
+        """Initialize the game with board, players, and status."""
 
         self.board: Board = board if board != None else Board()
         self.players: list[Player] = players if players != None else []
         self.current_player: Optional[Player] = current_player
-        self.rules: PenteRules = rules if rules != None else PenteRules()
         self.game_status: GameStatus = (game_status if game_status != None else GameStatus.NOT_STARTED)
 
 
@@ -62,17 +60,17 @@ class Game:
         if (self.game_status != GameStatus.IN_PROGRESS or self.current_player is None or move is None):
             return False
 
-        if not self.rules.is_valid_move(self.board, move):
+        if not PenteRules.is_valid_move(self.board, move):
             return False
 
         player_color = self.current_player.get_color()
         self.board.place_stone(move, player_color)
 
-        captured_pairs = self.rules.apply_captures(self.board, move, player_color) or 0
+        captured_pairs = PenteRules.apply_captures(self.board, move, player_color) or 0
         if captured_pairs > 0:
             self.current_player.add_captured_pairs(captured_pairs)
 
-        if self.rules.check_winner(self.board, self.current_player):
+        if PenteRules.check_winner(self.board, self.current_player):
             self.game_status = (
                 GameStatus.WHITE_WINS
                 if player_color == Stone.WHITE

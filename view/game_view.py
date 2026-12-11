@@ -66,6 +66,7 @@ class GameView:
     def set_controller(self, controller):
         """Allows Member 6 to attach the controller after creating the view."""
         self.controller = controller
+        self.on_new_game()
 
     def draw_board(self):
         """Draws the 19x19 grid lines and traditional Pente star points."""

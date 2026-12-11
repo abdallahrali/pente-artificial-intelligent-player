@@ -9,14 +9,15 @@ from typing import TYPE_CHECKING, Optional, Union
 if TYPE_CHECKING:
     from model.players.player import Player
     from view.game_view import GameView
-    from model.board_representation.move import Move
-    from model.board_representation.stone import Stone
-    from model.game_management.game import Game
-    from model.game_management.game_status import GameStatus
-    from model.players.ai_player import AIPlayer
-    from model.players.human_player import HumanPlayer
-    from service.ai_engine.minimax_ai import MinimaxAI
-    from service.persistence.game_persistence import GamePersistence
+
+from model.board_representation.move import Move
+from model.board_representation.stone import Stone
+from model.game_management.game_status import GameStatus
+from model.game_management.game import Game
+from model.players.ai_player import AIPlayer
+from model.players.human_player import HumanPlayer
+from service.ai_engine.minimax_ai import MinimaxAI
+from service.persistence.game_persistence import GamePersistence
 
 
 class GameController:
