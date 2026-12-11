@@ -2,47 +2,288 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Optional
+import copy
+import threading
+from typing import TYPE_CHECKING, Optional, Union
 
 if TYPE_CHECKING:
-    from model.board_representation.move import Move
-    from model.game_management.game import Game
-    from service.persistence.game_persistence import GamePersistence
+    from model.players.player import Player
     from view.game_view import GameView
+    from model.board_representation.move import Move
+    from model.board_representation.stone import Stone
+    from model.game_management.game import Game
+    from model.game_management.game_status import GameStatus
+    from model.players.ai_player import AIPlayer
+    from model.players.human_player import HumanPlayer
+    from service.ai_engine.minimax_ai import MinimaxAI
+    from service.persistence.game_persistence import GamePersistence
 
 
 class GameController:
     """Coordinates user actions, AI turns, display updates, and session persistence."""
 
+    _DIFFICULTY_DEPTHS: dict[str, int] = {
+        "Easy": 1,
+        "Medium": 2,
+        "Hard": 3,
+    }
+
     def __init__(
         self,
-        game: Optional[Game] = None,
+        game: Optional[Union[Game, GameView]] = None,
         persistence: Optional[GamePersistence] = None,
         view: Optional[GameView] = None,
     ) -> None:
-        """Initialize the controller with game model, persistence service, and Tkinter view."""
-        pass
+        """Initialize the controller with game model, persistence service, and view."""
+        if (
+            game is not None
+            and view is None
+            and hasattr(game, "update_board")
+            and not hasattr(game, "make_move")
+        ):
+            view = game  # type: ignore[assignment]
+            game = None
 
-    def start_new_game(self) -> None:
-        """Start a new match and refresh the view."""
-        pass
+        self.game: Game = game if isinstance(game, Game) else Game()
+        self.persistence: GamePersistence = (
+            persistence if persistence is not None else GamePersistence()
+        )
+        self.view: Optional[GameView] = view
+        self._ai_thinking: bool = False
+        self._session_version: int = 0
 
-    def handle_player_move(self, move: Move) -> None:
-        """Process a move from a human player and update the game state."""
-        pass
+    def start_new_game(self, mode: str = "PvAI", difficulty: str = "Medium") -> None:
+        """Configure players for the chosen mode/difficulty, start a match, and refresh the view."""
+        self._session_version += 1
+        self._ai_thinking = False
+
+        if mode == "PvP":
+            self.game.players = [
+                HumanPlayer("Black", Stone.BLACK),
+                HumanPlayer("White", Stone.WHITE),
+            ]
+        else:
+            depth = self._DIFFICULTY_DEPTHS.get(difficulty, 2)
+            ai_engine = self._create_minimax_ai(depth)
+            self.game.players = [
+                HumanPlayer("Black", Stone.BLACK),
+                AIPlayer("White (AI)", Stone.WHITE, ai=ai_engine),
+            ]
+
+        self.game.start_game()
+        self.update_game_display()
+
+        if self._is_ai_turn():
+            self._schedule_ai_turn()
+
+    def handle_player_move(
+        self,
+        move_or_row: Union[Move, int],
+        col: Optional[int] = None,
+    ) -> None:
+        """Process a human player's move (from row/col click or Move object) and update state."""
+        if self._ai_thinking:
+            return
+
+        status = self.game.get_game_status()
+        if status == GameStatus.NOT_STARTED:
+            if self.view is not None:
+                self.view.show_message("Start Game", "Click 'New Game' to begin a match.")
+            return
+
+        if status != GameStatus.IN_PROGRESS or self._is_ai_turn():
+            return
+
+        move = Move(int(move_or_row), int(col)) if col is not None else move_or_row  # type: ignore[arg-type]
+
+        if not self.game.make_move(move):
+            return
+
+        self.update_game_display()
+        self._announce_if_game_over()
+
+        if self.game.get_game_status() == GameStatus.IN_PROGRESS and self._is_ai_turn():
+            self._schedule_ai_turn()
 
     def request_ai_move(self) -> Optional[Move]:
-        """Request and return a move from the current AI player."""
-        pass
+        """Compute and apply a move for the current AI player."""
+        if not self._is_ai_turn():
+            return None
+
+        ai_player: AIPlayer = self.game.current_player  # type: ignore[assignment]
+        opponent = self._get_opponent_player()
+        ai_move: Optional[Move] = ai_player.make_move(self.game.board, opponent)
+
+        if ai_move is not None:
+            self.game.make_move(ai_move)
+
+        return ai_move
 
     def update_game_display(self) -> None:
-        """Synchronize the Tkinter view with the current game state."""
-        pass
+        """Synchronize the Tkinter view's board, turn label, and capture counts with Game."""
+        if self.view is None:
+            return
+
+        grid = self._extract_board_grid()
+        self.view.update_board(grid)
+
+        black_captures = self._get_captures_for_color(Stone.BLACK)
+        white_captures = self._get_captures_for_color(Stone.WHITE)
+        turn_text = self._format_turn_status()
+        self.view.update_status(turn_text, black_captures, white_captures)
 
     def save_session(self) -> None:
-        """Capture a GameState snapshot and persist it via GamePersistence."""
-        pass
+        """Capture a GameState snapshot from Game and save it to disk via GamePersistence."""
+        try:
+            if self.game.get_game_status() == GameStatus.NOT_STARTED:
+                if self.view is not None:
+                    self.view.show_message("Save Game", "Start a game before saving.")
+                return
+
+            snapshot = self.game.create_snapshot()
+            self.persistence.save_game(snapshot)
+            if self.view is not None:
+                self.view.show_message("Save Game", "Game saved successfully.")
+        except Exception as exc:
+            if self.view is not None:
+                self.view.show_message("Save Error", f"Failed to save game: {exc}")
+            else:
+                raise
 
     def load_session(self) -> None:
-        """Load a GameState snapshot via GamePersistence and restore the match."""
-        pass
+        """Load a GameState snapshot from disk via GamePersistence and restore the match."""
+        try:
+            snapshot = self.persistence.load_game()
+            self._session_version += 1
+            self._ai_thinking = False
+            self.game.restore(snapshot)
+            self.update_game_display()
+            if self.view is not None:
+                self.view.show_message("Load Game", "Game loaded successfully.")
+
+            if self.game.get_game_status() == GameStatus.IN_PROGRESS and self._is_ai_turn():
+                self._schedule_ai_turn()
+        except Exception as exc:
+            if self.view is not None:
+                self.view.show_message("Load Error", f"Failed to load game: {exc}")
+            else:
+                raise
+
+    def _create_minimax_ai(self, depth: int) -> MinimaxAI:
+        """Instantiate MinimaxAI with the requested search depth."""
+        return MinimaxAI(search_depth=depth)
+
+    def _is_ai_turn(self) -> bool:
+        """Return True if the active player is an AIPlayer instance."""
+        return isinstance(self.game.current_player, AIPlayer)
+
+    def _get_opponent_player(self) -> Player:
+        """Return the opponent Player instance for the active player."""
+        current = self.game.current_player
+        for player in self.game.players:
+            if player is not current:
+                return player
+        return current  # type: ignore[return-value]
+
+    def _schedule_ai_turn(self) -> None:
+        """Run AI move selection in a background thread so Tkinter remains responsive."""
+        if not self._is_ai_turn():
+            return
+
+        self._ai_thinking = True
+        self.update_game_display()
+
+        session_version = self._session_version
+        ai_snapshot: AIPlayer = copy.deepcopy(self.game.current_player)  # type: ignore[assignment]
+        opponent_snapshot: Player = copy.deepcopy(self._get_opponent_player())
+        board_snapshot = self.game.board.copy()
+        tk_root = getattr(self.view, "root", None)
+
+        if tk_root is not None and hasattr(tk_root, "after"):
+            def _worker() -> None:
+                try:
+                    ai_move = ai_snapshot.make_move(board_snapshot, opponent_snapshot)
+                    tk_root.after(0, lambda: self._apply_ai_move(ai_move, session_version))
+                except Exception as exc:
+                    tk_root.after(0, lambda err=exc: self._handle_ai_error(err, session_version))
+
+            threading.Thread(target=_worker, daemon=True).start()
+        else:
+            ai_move = ai_snapshot.make_move(board_snapshot, opponent_snapshot)
+            self._apply_ai_move(ai_move, session_version)
+
+    def _apply_ai_move(self, ai_move: Optional[Move], session_version: int) -> None:
+        """Apply the computed AI move on the main thread if the match session is still active."""
+        if session_version != self._session_version:
+            return
+
+        self._ai_thinking = False
+        if ai_move is not None and self.game.get_game_status() == GameStatus.IN_PROGRESS:
+            self.game.make_move(ai_move)
+
+        self.update_game_display()
+        self._announce_if_game_over()
+
+    def _handle_ai_error(self, error: Exception, session_version: int) -> None:
+        """Reset thinking state and alert the user if the AI engine raises an exception."""
+        if session_version != self._session_version:
+            return
+
+        self._ai_thinking = False
+        self.update_game_display()
+        if self.view is not None:
+            self.view.show_message("AI Error", f"AI failed to compute a move: {error}")
+
+    def _extract_board_grid(self) -> list[list[Stone]]:
+        """Convert the Board object into a 2D list for GameView.update_board."""
+        board = self.game.board
+        size = getattr(board, "_size", 19)
+        if hasattr(board, "get_stone"):
+            return [[board.get_stone(r, c) for c in range(size)] for r in range(size)]
+        if hasattr(board, "_grid"):
+            return board._grid
+        return [[Stone.EMPTY] * size for _ in range(size)]
+
+    def _get_captures_for_color(self, color: Stone) -> int:
+        """Return the captured pair count for the player assigned to the given stone color."""
+        player: Optional[Player] = next(
+            (p for p in self.game.players if p.get_color() == color),
+            None,
+        )
+        return player.get_captured_pairs() if player is not None else 0
+
+    def _format_turn_status(self) -> str:
+        """Build the status string displayed in GameView's turn label."""
+        status = self.game.get_game_status()
+        if status == GameStatus.WHITE_WINS:
+            return "White Wins!"
+        if status == GameStatus.BLACK_WINS:
+            return "Black Wins!"
+        if status == GameStatus.DRAW:
+            return "Draw!"
+        if status == GameStatus.NOT_STARTED:
+            return "Not Started (Click New Game)"
+
+        current = self.game.current_player
+        if current is None:
+            return "In Progress"
+
+        color_label = "Black" if current.get_color() == Stone.BLACK else "White"
+        if self._ai_thinking:
+            return f"{color_label} (AI Thinking...)"
+        if isinstance(current, AIPlayer):
+            return f"{color_label} (AI)"
+        return color_label
+
+    def _announce_if_game_over(self) -> None:
+        """Show a popup dialog when the game reaches a win or draw state."""
+        if self.view is None:
+            return
+
+        status = self.game.get_game_status()
+        if status == GameStatus.BLACK_WINS:
+            self.view.show_message("Game Over", "Black wins the game!")
+        elif status == GameStatus.WHITE_WINS:
+            self.view.show_message("Game Over", "White wins the game!")
+        elif status == GameStatus.DRAW:
+            self.view.show_message("Game Over", "The game ended in a draw!")
