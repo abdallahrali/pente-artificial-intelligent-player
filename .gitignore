@@ -224,3 +224,6 @@ __marimo__/
 
 # game save file
 savegame.pkl
+
+# locally fetched test puzzles (not pushed to git)
+test_puzzles/
