@@ -1,6 +1,6 @@
 """Pente game rules engine."""
 
-from typing import Optional
+from typing import Optional, Union
 
 from model.board_representation.board import Board
 from model.board_representation.move import Move
@@ -96,12 +96,12 @@ class PenteRules:
         return PenteRules.check_capture_win(player) or PenteRules.check_five_in_row(board, player, move)
 
     @staticmethod
-    def check_five_in_row(board: Board, player: Player, move: Move) -> bool:
+    def check_five_in_row(board: Board, player: Union[Player, Stone], move: Move) -> bool:
         """Check if the player has five in a row, scanning only around move when provided."""
         if board is None or player is None:
             return False
 
-        color = player.get_color()
+        color = player if isinstance(player, Stone) else player.get_color()
         if color == Stone.EMPTY:
             return False
 

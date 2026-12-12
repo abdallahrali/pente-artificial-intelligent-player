@@ -56,9 +56,29 @@ class MinimaxAI:
 
                 for move in legal_moves:
                     board.place_stone(move, player)
+                    captured_moves: list[Move] = []
                     try:
-                        score = -self.minimax(board, depth - 1, -beta, -alpha, opponent, self.player_captures, self.opponent_captures)
+                        captured_moves = PenteRules.apply_captures(board, move, player)
+                        captured_pairs = len(captured_moves) // 2
+                        new_my_captures = self.player_captures + captured_pairs
+                        if (
+                            new_my_captures >= PenteRules._WIN_CAPTURE_PAIRS
+                            or PenteRules.check_five_in_row(board, player, move)
+                        ):
+                            score = self.evaluator.WEIGHT_COMPLETE_PENTE + depth
+                        else:
+                            score = -self.minimax(
+                                board,
+                                depth - 1,
+                                -beta,
+                                -alpha,
+                                opponent,
+                                self.opponent_captures,
+                                new_my_captures,
+                            )
                     finally:
+                        for cap_move in captured_moves:
+                            board.place_stone(cap_move, opponent)
                         board.remove_stone(move.get_row(), move.get_col())
 
                     if score > depth_best_score:
@@ -66,8 +86,14 @@ class MinimaxAI:
                         depth_best_move = move
                     alpha = max(alpha, depth_best_score)
 
+                    if depth_best_score >= self.evaluator.WEIGHT_COMPLETE_PENTE:
+                        break
+
                 if depth_best_move is not None:
                     best_move = depth_best_move
+
+                if depth_best_score >= self.evaluator.WEIGHT_COMPLETE_PENTE:
+                    break
 
             except SearchTimeout:
                 break
@@ -92,10 +118,26 @@ class MinimaxAI:
 
         for move in legal_moves:
             board.place_stone(move, current_player)
+            captured_moves: list[Move] = []
             try:
                 captured_moves = PenteRules.apply_captures(board, move, current_player)
                 captured_pairs = len(captured_moves) // 2
-                score = -self.minimax(board, depth - 1, -beta, -alpha, next_player, opp_captures, my_captures + captured_pairs)
+                new_my_captures = my_captures + captured_pairs
+                if (
+                    new_my_captures >= PenteRules._WIN_CAPTURE_PAIRS
+                    or PenteRules.check_five_in_row(board, current_player, move)
+                ):
+                    score = self.evaluator.WEIGHT_COMPLETE_PENTE + depth
+                else:
+                    score = -self.minimax(
+                        board,
+                        depth - 1,
+                        -beta,
+                        -alpha,
+                        opp_captures=new_my_captures,
+                        my_captures=opp_captures,
+                        current_player=next_player,
+                    )
             finally:
                 for cap_move in captured_moves:
                     board.place_stone(cap_move, next_player)
@@ -103,7 +145,7 @@ class MinimaxAI:
 
             best_score = max(best_score, score)
             alpha = max(alpha, best_score)
-            if alpha >= beta:
+            if best_score >= self.evaluator.WEIGHT_COMPLETE_PENTE or alpha >= beta:
                 break
 
         return best_score
