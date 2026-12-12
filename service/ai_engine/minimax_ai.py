@@ -20,7 +20,7 @@ class MinimaxAI:
 
     def __init__(self, time_limit: int = 2, search_depth: int = 4, evaluator=HeuristicEvaluator):
         """Initialize the AI with configuration parameters."""
-        self.time_limit = time_limit
+        self.time_limit = 1000
         self.search_depth = search_depth
         self.evaluator = evaluator
         self._deadline = 0.0
@@ -31,7 +31,7 @@ class MinimaxAI:
         self.player_captures = player_captures
         self.opponent_captures = opponent_captures
 
-        legal_moves = MoveGenerator.generate_legal_moves(board)
+        legal_moves = MoveGenerator.generate_ai_moves(board, player, player_captures, opponent_captures)
         if not legal_moves:
             return None
 
@@ -109,7 +109,7 @@ class MinimaxAI:
         if depth == 0:
             return self.evaluator.evaluate_board(board, current_player, my_captures, opp_captures)
 
-        legal_moves = MoveGenerator.generate_legal_moves(board)
+        legal_moves = MoveGenerator.generate_ai_moves(board, current_player, my_captures, opp_captures)
         if not legal_moves:
             return self.evaluator.evaluate_board(board, current_player, my_captures, opp_captures)
 
