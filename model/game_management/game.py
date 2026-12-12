@@ -71,7 +71,7 @@ class Game:
         if captured_pairs > 0:
             self.current_player.add_captured_pairs(captured_pairs)
 
-        if PenteRules.check_winner(self.board, self.current_player):
+        if PenteRules.check_winner(self.board, self.current_player, move):
             self.game_status = (
                 GameStatus.WHITE_WINS
                 if player_color == Stone.WHITE

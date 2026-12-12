@@ -1,5 +1,7 @@
 """Pente game rules engine."""
 
+from typing import Optional
+
 from model.board_representation.board import Board
 from model.board_representation.move import Move
 from model.board_representation.stone import Stone
@@ -87,15 +89,15 @@ class PenteRules:
         return captured_moves
 
     @staticmethod
-    def check_winner(board: Board, player: Player) -> bool:
+    def check_winner(board: Board, player: Player, move: Move) -> bool:
         """Check if the given player has won the game."""
         if player is None:
             return False
-        return PenteRules._check_capture_win(player) or PenteRules._check_five_in_row(board, player)
+        return PenteRules.check_capture_win(player) or PenteRules.check_five_in_row(board, player, move)
 
     @staticmethod
-    def _check_five_in_row(board: Board, player: Player) -> bool:
-        """Check if the player has five in a row."""
+    def check_five_in_row(board: Board, player: Player, move: Move) -> bool:
+        """Check if the player has five in a row, scanning only around move when provided."""
         if board is None or player is None:
             return False
 
@@ -103,25 +105,32 @@ class PenteRules:
         if color == Stone.EMPTY:
             return False
 
+        grid = board._grid
         size = board._size
-        for row in range(size):
-            for col in range(size):
-                if board.get_stone(row, col) != color:
-                    continue
-                for dr, dc in PenteRules._LINE_DIRECTIONS:
-                    end_r = row + (PenteRules._WIN_LINE_LENGTH - 1) * dr
-                    end_c = col + (PenteRules._WIN_LINE_LENGTH - 1) * dc
-                    if not board.in_bounds(end_r, end_c):
-                        continue
-                    if all(
-                        board.get_stone(row + step * dr, col + step * dc) == color
-                        for step in range(1, PenteRules._WIN_LINE_LENGTH)
-                    ):
-                        return True
+        win_len = PenteRules._WIN_LINE_LENGTH
+        row, col = move.get_row(), move.get_col()
+        
+        for dr, dc in PenteRules._LINE_DIRECTIONS:
+            count = 1
+            r, c = row + dr, col + dc
+            while 0 <= r < size and 0 <= c < size and grid[r][c] == color:
+                count += 1
+                if count >= win_len:
+                    return True
+                r += dr
+                c += dc
+
+            r, c = row - dr, col - dc
+            while 0 <= r < size and 0 <= c < size and grid[r][c] == color:
+                count += 1
+                if count >= win_len:
+                    return True
+                r -= dr
+                c -= dc
         return False
 
     @staticmethod
-    def _check_capture_win(player: Player) -> bool:
+    def check_capture_win(player: Player) -> bool:
         """Check if the player has won by capturing enough pairs."""
         if player is None:
             return False
