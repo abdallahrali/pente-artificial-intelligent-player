@@ -25,7 +25,7 @@ class GameView:
         self.controller = controller
         self.root.title("Pente AI Game")
         self.root.resizable(True, True)
-        self.root.minsize(760, 680)
+        self.root.minsize(920, 680)
 
         # Board geometry and state
         self.board_size = 19
@@ -37,6 +37,7 @@ class GameView:
         self._current_grid = None
         self._last_move = None
         self._updating_difficulty_fields = False
+        self._updating_history_list = False
 
         # --- TOP CONTROL PANEL ---
         top_frame = tk.Frame(self.root, pady=8, padx=10, bg="#f0f0f0")
@@ -134,9 +135,13 @@ class GameView:
         )
         self.captures_label.pack(side=tk.RIGHT)
 
+        # --- MAIN CONTENT (BOARD + MOVE HISTORY) ---
+        content_frame = tk.Frame(self.root, bg="#f0f0f0")
+        content_frame.pack(fill=tk.BOTH, expand=True, padx=10, pady=(0, 10))
+
         # --- ( 19x19 ) BOARD CANVAS ---
-        self.board_frame = tk.Frame(self.root, bg="#f0f0f0")
-        self.board_frame.pack(fill=tk.BOTH, expand=True, padx=10, pady=(0, 10))
+        self.board_frame = tk.Frame(content_frame, bg="#f0f0f0")
+        self.board_frame.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         self.board_frame.bind("<Configure>", self._on_board_frame_configure)
 
         self.canvas = tk.Canvas(
@@ -147,6 +152,52 @@ class GameView:
             highlightthickness=0,
         )
         self.canvas.pack(expand=True)
+
+        # --- MOVE HISTORY SIDEBAR ---
+        history_frame = tk.Frame(content_frame, bg="#f0f0f0", width=250)
+        history_frame.pack(side=tk.RIGHT, fill=tk.Y, padx=(10, 0))
+        history_frame.pack_propagate(False)
+
+        tk.Label(
+            history_frame, text="Move History", font=("Arial", 11, "bold"), bg="#f0f0f0"
+        ).pack(anchor=tk.W, pady=(0, 4))
+
+        list_container = tk.Frame(history_frame, bg="#f0f0f0")
+        list_container.pack(fill=tk.BOTH, expand=True)
+
+        history_scroll = tk.Scrollbar(list_container, orient=tk.VERTICAL)
+        self.history_listbox = tk.Listbox(
+            list_container,
+            yscrollcommand=history_scroll.set,
+            font=("Consolas", 10),
+            activestyle="none",
+            exportselection=False,
+        )
+        history_scroll.config(command=self.history_listbox.yview)
+        history_scroll.pack(side=tk.RIGHT, fill=tk.Y)
+        self.history_listbox.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        self.history_listbox.bind("<<ListboxSelect>>", self._on_history_select)
+
+        nav_frame = tk.Frame(history_frame, bg="#f0f0f0")
+        nav_frame.pack(fill=tk.X, pady=(6, 4))
+
+        self.prev_button = tk.Button(
+            nav_frame, text="<", command=self.on_previous_move, state=tk.DISABLED
+        )
+        self.prev_button.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 3))
+
+        self.next_button = tk.Button(
+            nav_frame, text=">", command=self.on_next_move, state=tk.DISABLED
+        )
+        self.next_button.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(3, 0))
+
+        self.back_live_button = tk.Button(
+            history_frame,
+            text="Back to Live Game",
+            command=self.on_back_to_live_game,
+            state=tk.DISABLED,
+        )
+        self.back_live_button.pack(fill=tk.X)
 
       
         self.canvas.bind("<Button-1>", self.on_canvas_click)
@@ -191,14 +242,14 @@ class GameView:
             self.canvas.create_line(self.margin, pos, end_pos, pos, fill="#333333")
             self.canvas.create_line(pos, self.margin, pos, end_pos, fill="#333333")
 
-        # Coordinate labels on all 4 sides (columns: A-S, rows: 1-19).
+        # Coordinate labels on all 4 sides (columns: A-S, rows: 19 down to 1).
         font_size = max(8, int(self.cell_size * 0.34))
         label_font = ("Arial", font_size, "bold")
         label_offset = self.stone_radius + (self.margin - self.stone_radius) * 0.52
         for i in range(self.board_size):
             pos = self.margin + i * self.cell_size
             col_label = chr(ord("A") + i)
-            row_label = str(i + 1)
+            row_label = str(self.board_size - i)
             self.canvas.create_text(
                 pos, self.margin - label_offset, text=col_label, font=label_font, fill="#2c2c2c"
             )
@@ -285,6 +336,78 @@ class GameView:
         self.captures_label.config(
             text=f"Captured Pairs — Black: {black_captures} | White: {white_captures}"
         )
+
+    def update_move_history(self, history, active_index=None, is_viewing_history=False):
+        """Refresh the move history listbox and navigation button states."""
+        self._updating_history_list = True
+        try:
+            self.history_listbox.delete(0, tk.END)
+            prev_black_caps = 0
+            prev_white_caps = 0
+            for idx, entry in enumerate(history):
+                move = entry["move"]
+                is_black = entry["color"] == Stone.BLACK
+                color = "Black" if is_black else "White"
+                dot = "\u25cf" if is_black else "\u25cb"
+                coord = f"{chr(ord('A') + move.get_col())}{self.board_size - move.get_row()}"
+
+                cur_black_caps = entry.get("black_captures", prev_black_caps)
+                cur_white_caps = entry.get("white_captures", prev_white_caps)
+                if "captured_pairs" in entry:
+                    captured_pairs = entry["captured_pairs"]
+                else:
+                    captured_pairs = (
+                        (cur_black_caps - prev_black_caps)
+                        if is_black
+                        else (cur_white_caps - prev_white_caps)
+                    )
+                prev_black_caps = cur_black_caps
+                prev_white_caps = cur_white_caps
+
+                cap_suffix = f" [Cap x{captured_pairs}]" if captured_pairs > 0 else ""
+                self.history_listbox.insert(
+                    tk.END, f"{idx + 1:>2}. {dot} {color:<5} {coord:<3}{cap_suffix}"
+                )
+
+            if active_index is not None and 0 <= active_index < len(history):
+                self.history_listbox.selection_set(active_index)
+                self.history_listbox.see(active_index)
+            elif history:
+                self.history_listbox.see(len(history) - 1)
+        finally:
+            self._updating_history_list = False
+
+        has_history = len(history) > 0
+        can_prev = has_history and (active_index is None or active_index > 0)
+        can_next = is_viewing_history and has_history
+        self.prev_button.config(state=tk.NORMAL if can_prev else tk.DISABLED)
+        self.next_button.config(state=tk.NORMAL if can_next else tk.DISABLED)
+        self.back_live_button.config(state=tk.NORMAL if is_viewing_history else tk.DISABLED)
+
+    def _on_history_select(self, _event=None):
+        """Load the selected historical move in read-only preview mode."""
+        if self._updating_history_list or self.controller is None:
+            return
+        selection = self.history_listbox.curselection()
+        if not selection:
+            return
+        if hasattr(self.controller, "view_history_move"):
+            self.controller.view_history_move(int(selection[0]))
+
+    def on_previous_move(self):
+        """Step one move backward in move history."""
+        if self.controller and hasattr(self.controller, "view_previous_move"):
+            self.controller.view_previous_move()
+
+    def on_next_move(self):
+        """Step one move forward in move history."""
+        if self.controller and hasattr(self.controller, "view_next_move"):
+            self.controller.view_next_move()
+
+    def on_back_to_live_game(self):
+        """Return from history preview mode to the live game."""
+        if self.controller and hasattr(self.controller, "back_to_live_game"):
+            self.controller.back_to_live_game()
 
     def show_message(self, title, message):
         """Displays a popup box (useful for win announcements or invalid moves)."""

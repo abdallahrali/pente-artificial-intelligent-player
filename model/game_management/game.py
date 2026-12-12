@@ -33,6 +33,7 @@ class Game:
         self.players: list[Player] = players if players != None else []
         self.current_player: Optional[Player] = current_player
         self.game_status: GameStatus = (game_status if game_status != None else GameStatus.NOT_STARTED)
+        self.move_history: list[dict] = []
 
 
     def start_game(self) -> None:
@@ -52,6 +53,7 @@ class Game:
         else:
             self.current_player = self.players[0] if self.players else None
 
+        self.move_history = []
         self.game_status = GameStatus.IN_PROGRESS
 
     def make_move(self, move: Move) -> bool:
@@ -70,6 +72,8 @@ class Game:
         captured_pairs = len(captured_moves) // 2
         if captured_pairs > 0:
             self.current_player.add_captured_pairs(captured_pairs)
+
+        self._record_move_history(move, player_color, captured_pairs)
 
         if PenteRules.check_winner(self.board, self.current_player, move):
             self.game_status = (
@@ -118,6 +122,7 @@ class Game:
             players=self.players,
             current_player_color=current_color,
             game_status=self.game_status,
+            move_history=self.move_history,
         )
 
     def restore(self, state: GameState) -> None:
@@ -140,6 +145,8 @@ class Game:
             if state.game_status is not None
             else GameStatus.NOT_STARTED
         )
+        saved_history = getattr(state, "move_history", None)
+        self.move_history = copy.deepcopy(saved_history) if saved_history is not None else []
 
         self.current_player = next(
             (
@@ -148,6 +155,30 @@ class Game:
                 if player.get_color() == state.current_player_color
             ),
             self.players[0] if self.players else None,
+        )
+
+    def _record_move_history(
+        self, move: Move, player_color: Stone, captured_pairs: int = 0
+    ) -> None:
+        """Append a board snapshot and metadata for a committed move."""
+        black_captures = next(
+            (p.get_captured_pairs() for p in self.players if p.get_color() == Stone.BLACK),
+            0,
+        )
+        white_captures = next(
+            (p.get_captured_pairs() for p in self.players if p.get_color() == Stone.WHITE),
+            0,
+        )
+        board_snapshot = self.board.copy() if hasattr(self.board, "copy") else copy.deepcopy(self.board)
+        self.move_history.append(
+            {
+                "move": copy.deepcopy(move),
+                "color": player_color,
+                "board": board_snapshot,
+                "black_captures": black_captures,
+                "white_captures": white_captures,
+                "captured_pairs": captured_pairs,
+            }
         )
 
     def _is_board_full(self) -> bool:

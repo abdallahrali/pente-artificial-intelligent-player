@@ -61,6 +61,7 @@ class GameController:
         self._ai_thinking: bool = False
         self._session_version: int = 0
         self._last_move: Optional[Move] = None
+        self._history_view_index: Optional[int] = None
 
     def start_new_game(
         self,
@@ -77,6 +78,7 @@ class GameController:
         self._session_version += 1
         self._ai_thinking = False
         self._last_move = None
+        self._history_view_index = None
 
         preset_depth, preset_time = self._DIFFICULTY_PRESETS.get(difficulty, (2, 2.0))
         resolved_depth = max(1, int(depth)) if depth is not None else preset_depth
@@ -125,7 +127,7 @@ class GameController:
         col: Optional[int] = None,
     ) -> None:
         """Process a human player's move (from row/col click or Move object) and update state."""
-        if self._ai_thinking:
+        if self._ai_thinking or self.is_viewing_history():
             return
 
         status = self.game.get_game_status()
@@ -153,7 +155,7 @@ class GameController:
 
     def can_play_at(self, row: int, col: int) -> bool:
         """Return True if a human player can currently play at (row, col)."""
-        if self._ai_thinking:
+        if self._ai_thinking or self.is_viewing_history():
             return False
         if self.game.get_game_status() != GameStatus.IN_PROGRESS:
             return False
@@ -161,21 +163,87 @@ class GameController:
             return False
         return PenteRules.is_valid_move(self.game.board, Move(row, col))
 
+    def is_viewing_history(self) -> bool:
+        """Return True when the user is previewing a historical move instead of the live board."""
+        return self._history_view_index is not None
+
+    def view_history_move(self, index: int) -> None:
+        """Load the board snapshot for the specified move index in read-only history mode."""
+        history = getattr(self.game, "move_history", [])
+        if not history or not (0 <= index < len(history)):
+            return
+        self._history_view_index = index
+        self.update_game_display()
+
+    def view_previous_move(self) -> None:
+        """Navigate one move backward in the move history."""
+        history = getattr(self.game, "move_history", [])
+        if not history:
+            return
+        if self._history_view_index is None:
+            self._history_view_index = len(history) - 2 if len(history) >= 2 else 0
+        elif self._history_view_index > 0:
+            self._history_view_index -= 1
+        self.update_game_display()
+
+    def view_next_move(self) -> None:
+        """Navigate one move forward in the move history, or return to the live game at the end."""
+        history = getattr(self.game, "move_history", [])
+        if not history or self._history_view_index is None:
+            return
+        if self._history_view_index < len(history) - 1:
+            self._history_view_index += 1
+            self.update_game_display()
+        else:
+            self.back_to_live_game()
+
+    def back_to_live_game(self) -> None:
+        """Exit history preview mode and return to the live game board."""
+        if self._history_view_index is None:
+            return
+        self._history_view_index = None
+        self.update_game_display()
+
     def update_game_display(self) -> None:
-        """Synchronize the Tkinter view's board, turn label, and capture counts with Game."""
+        """Synchronize the Tkinter view's board, turn label, capture counts, and move history."""
         if self.view is None:
             return
 
-        grid = self._extract_board_grid()
+        history = getattr(self.game, "move_history", [])
+        viewing_history = (
+            self._history_view_index is not None
+            and 0 <= self._history_view_index < len(history)
+        )
+
+        if viewing_history:
+            entry = history[self._history_view_index]  # type: ignore[index]
+            grid = self._extract_board_grid(entry["board"])
+            last_move = entry["move"]
+            black_captures = entry["black_captures"]
+            white_captures = entry["white_captures"]
+            color_label = "Black" if entry["color"] == Stone.BLACK else "White"
+            turn_text = (
+                f"History (Move {self._history_view_index + 1}/{len(history)} — {color_label})"  # type: ignore[operator]
+            )
+        else:
+            grid = self._extract_board_grid()
+            last_move = self._last_move
+            black_captures = self._get_captures_for_color(Stone.BLACK)
+            white_captures = self._get_captures_for_color(Stone.WHITE)
+            turn_text = self._format_turn_status()
+
         try:
-            self.view.update_board(grid, last_move=self._last_move)
+            self.view.update_board(grid, last_move=last_move)
         except TypeError:
             self.view.update_board(grid)
 
-        black_captures = self._get_captures_for_color(Stone.BLACK)
-        white_captures = self._get_captures_for_color(Stone.WHITE)
-        turn_text = self._format_turn_status()
         self.view.update_status(turn_text, black_captures, white_captures)
+        if hasattr(self.view, "update_move_history"):
+            self.view.update_move_history(
+                history,
+                active_index=self._history_view_index if viewing_history else None,
+                is_viewing_history=viewing_history,
+            )
 
     def save_session(self) -> None:
         """Capture a GameState snapshot from Game and save it to disk via GamePersistence."""
@@ -201,8 +269,11 @@ class GameController:
             snapshot = self.persistence.load_game()
             self._session_version += 1
             self._ai_thinking = False
-            self._last_move = None
+            self._history_view_index = None
             self.game.restore(snapshot)
+            self._reconstruct_opening_history_if_needed()
+            history = getattr(self.game, "move_history", [])
+            self._last_move = history[-1]["move"] if history else None
             self._sync_view_controls()
             self.update_game_display()
             if show_feedback and self.view is not None:
@@ -215,6 +286,33 @@ class GameController:
                 self.view.show_message("Load Error", f"Failed to load game: {exc}")
             else:
                 raise
+
+    def _reconstruct_opening_history_if_needed(self) -> None:
+        """Register the opening stone in move_history when loading a legacy save with 1 stone."""
+        history = getattr(self.game, "move_history", None)
+        if history is None or len(history) > 0:
+            return
+        board = self.game.board
+        size = getattr(board, "_size", 19)
+        stones = [
+            (r, c, board.get_stone(r, c))
+            for r in range(size)
+            for c in range(size)
+            if not board.is_empty(r, c)
+        ]
+        if len(stones) == 1:
+            r, c, color = stones[0]
+            board_copy = board.copy() if hasattr(board, "copy") else board
+            self.game.move_history.append(
+                {
+                    "move": Move(r, c),
+                    "color": color,
+                    "board": board_copy,
+                    "black_captures": self._get_captures_for_color(Stone.BLACK),
+                    "white_captures": self._get_captures_for_color(Stone.WHITE),
+                    "captured_pairs": 0,
+                }
+            )
 
     def initialize_session(self) -> None:
         """Load the last saved game on startup if present, otherwise start a new game."""
@@ -416,9 +514,9 @@ class GameController:
         if self.view is not None:
             self.view.show_message("AI Error", f"AI failed to compute a move: {error}")
 
-    def _extract_board_grid(self) -> list[list[Stone]]:
-        """Convert the Board object into a 2D list for GameView.update_board."""
-        board = self.game.board
+    def _extract_board_grid(self, board=None) -> list[list[Stone]]:
+        """Convert a Board object into a 2D list for GameView.update_board."""
+        board = board if board is not None else self.game.board
         size = getattr(board, "_size", 19)
         if hasattr(board, "get_stone"):
             return [[board.get_stone(r, c) for c in range(size)] for r in range(size)]

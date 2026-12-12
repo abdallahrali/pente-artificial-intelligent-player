@@ -21,6 +21,7 @@ class GameState:
         players: Optional[list[Player]] = None,
         current_player_color: Optional[Stone] = None,
         game_status: Optional[GameStatus] = None,
+        move_history: Optional[list[dict]] = None,
     ) -> None:
         """Initialize a serializable snapshot of the match state."""
         self.board: Optional[Board]=(
@@ -31,3 +32,4 @@ class GameState:
         self.players: Optional[list[Player]]=copy.deepcopy(players)
         self.current_player_color: Optional[Stone] = current_player_color
         self.game_status: Optional[GameStatus]=game_status
+        self.move_history: list[dict] = copy.deepcopy(move_history) if move_history is not None else []
