@@ -108,7 +108,7 @@ class HeuristicEvaluator:
         opponent = Stone.BLACK if player is Stone.WHITE else Stone.WHITE
         player_score = HeuristicEvaluator.evaluate_patterns(board, player) + HeuristicEvaluator.evaluate_captures(board, player, player_captures)
         opponent_score = HeuristicEvaluator.evaluate_patterns(board, opponent) + HeuristicEvaluator.evaluate_captures(board, opponent, opponent_captures)
-        total_score = player_score-opponent_score*2
+        total_score = player_score-opponent_score
         return total_score
     
     @staticmethod
