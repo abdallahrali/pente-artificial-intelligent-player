@@ -39,11 +39,11 @@ class GameView:
         self._updating_difficulty_fields = False
         self._updating_history_list = False
 
-        # --- TOP CONTROL PANEL ---
+        
         top_frame = tk.Frame(self.root, pady=8, padx=10, bg="#f0f0f0")
         top_frame.pack(fill=tk.X)
 
-        # (PvP vs PvAI vs AIvAI)
+        
         tk.Label(top_frame, text="Mode:", bg="#f0f0f0").pack(side=tk.LEFT)
         self.mode_var = tk.StringVar(value="PvAI")
         tk.OptionMenu(top_frame, self.mode_var, "PvP", "PvAI", "AIvAI").pack(side=tk.LEFT, padx=(2, 8))
@@ -84,19 +84,27 @@ class GameView:
         self.depth_var.trace_add("write", self._on_param_change)
         self.time_limit_var.trace_add("write", self._on_param_change)
 
-        # Human Stone Color (PvAI)
+        
         self.color_var = tk.StringVar(value="White")
         self.color_button = tk.Button(
             top_frame, text="Play: White", command=self.on_toggle_color
         )
         self.color_button.pack(side=tk.LEFT, padx=(0, 10))
 
-        # Action Buttons
+        
         tk.Button(top_frame, text="New Game", command=self.on_new_game).pack(side=tk.LEFT, padx=3)
         tk.Button(top_frame, text="Save", command=self.on_save).pack(side=tk.LEFT, padx=3)
         tk.Button(top_frame, text="Load", command=self.on_load).pack(side=tk.LEFT, padx=3)
+        self.undo_button = tk.Button(
+            top_frame, text="Undo", command=self.on_undo, state=tk.DISABLED
+        )
+        self.undo_button.pack(side=tk.LEFT, padx=3)
+        self.pause_button = tk.Button(
+            top_frame, text="Pause", command=self.on_pause, state=tk.DISABLED
+        )
+        self.pause_button.pack(side=tk.LEFT, padx=3)
 
-        # --- AI HEURISTIC SELECTION BAR ---
+        
         ai_frame = tk.Frame(self.root, pady=4, padx=10, bg="#f0f0f0")
         ai_frame.pack(fill=tk.X)
 
@@ -104,12 +112,12 @@ class GameView:
         default_label = _LABEL_PATTERN
         second_label = _LABEL_POTENTIAL
 
-        # PvAI single heuristic selector
+        
         self.pvai_heur_label = tk.Label(ai_frame, text="AI Heuristic:", bg="#f0f0f0")
         self.heuristic_var = tk.StringVar(value=default_label)
         self.heuristic_menu = tk.OptionMenu(ai_frame, self.heuristic_var, *heuristic_labels)
 
-        # AIvAI independent White/Black heuristic selectors
+        
         self.white_heur_label = tk.Label(ai_frame, text="White AI:", bg="#f0f0f0")
         self.white_heuristic_var = tk.StringVar(value=default_label)
         self.white_heuristic_menu = tk.OptionMenu(ai_frame, self.white_heuristic_var, *heuristic_labels)
@@ -121,7 +129,7 @@ class GameView:
         self.mode_var.trace_add("write", self._on_mode_change)
         self._on_mode_change()
 
-        # --- STATUS & CAPTURED PAIRS BAR ---
+        
         status_frame = tk.Frame(self.root, pady=6, padx=10, bg="#e4e4e4")
         status_frame.pack(fill=tk.X)
 
@@ -131,15 +139,15 @@ class GameView:
         self.turn_label.pack(side=tk.LEFT)
 
         self.captures_label = tk.Label(
-            status_frame, text="Captured Pairs — Black: 0 | White: 0", font=("Arial", 10), bg="#e4e4e4"
+            status_frame, text="Captured Pairs - Black: 0 | White: 0", font=("Arial", 10), bg="#e4e4e4"
         )
         self.captures_label.pack(side=tk.RIGHT)
 
-        # --- MAIN CONTENT (BOARD + MOVE HISTORY) ---
+        
         content_frame = tk.Frame(self.root, bg="#f0f0f0")
         content_frame.pack(fill=tk.BOTH, expand=True, padx=10, pady=(0, 10))
 
-        # --- ( 19x19 ) BOARD CANVAS ---
+        
         self.board_frame = tk.Frame(content_frame, bg="#f0f0f0")
         self.board_frame.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         self.board_frame.bind("<Configure>", self._on_board_frame_configure)
@@ -153,7 +161,7 @@ class GameView:
         )
         self.canvas.pack(expand=True)
 
-        # --- MOVE HISTORY SIDEBAR ---
+        
         history_frame = tk.Frame(content_frame, bg="#f0f0f0", width=250)
         history_frame.pack(side=tk.RIGHT, fill=tk.Y, padx=(10, 0))
         history_frame.pack_propagate(False)
@@ -242,7 +250,7 @@ class GameView:
             self.canvas.create_line(self.margin, pos, end_pos, pos, fill="#333333")
             self.canvas.create_line(pos, self.margin, pos, end_pos, fill="#333333")
 
-        # Coordinate labels on all 4 sides (columns: A-S, rows: 19 down to 1).
+        
         font_size = max(8, int(self.cell_size * 0.34))
         label_font = ("Arial", font_size, "bold")
         label_offset = self.stone_radius + (self.margin - self.stone_radius) * 0.52
@@ -263,7 +271,7 @@ class GameView:
                 end_pos + label_offset, pos, text=row_label, font=label_font, fill="#2c2c2c"
             )
 
-        # Small dots on intersections
+        
         dot_r = max(2.5, self.cell_size * 0.1)
         star_points = [(3, 3), (3, 15), (9, 9), (15, 3), (15, 15)]
         for r, c in star_points:
@@ -334,7 +342,7 @@ class GameView:
         """Called by GameController to update the turn text and capture score."""
         self.turn_label.config(text=f"Turn: {turn_text}")
         self.captures_label.config(
-            text=f"Captured Pairs — Black: {black_captures} | White: {white_captures}"
+            text=f"Captured Pairs - \u25cf Black: {black_captures} | \u25cb White: {white_captures}"
         )
 
     def update_move_history(self, history, active_index=None, is_viewing_history=False):
@@ -364,7 +372,7 @@ class GameView:
                 prev_black_caps = cur_black_caps
                 prev_white_caps = cur_white_caps
 
-                cap_suffix = f" [Cap x{captured_pairs}]" if captured_pairs > 0 else ""
+                cap_suffix = f" [Capture x{captured_pairs}]" if captured_pairs > 0 else ""
                 self.history_listbox.insert(
                     tk.END, f"{idx + 1:>2}. {dot} {color:<5} {coord:<3}{cap_suffix}"
                 )
@@ -409,11 +417,29 @@ class GameView:
         if self.controller and hasattr(self.controller, "back_to_live_game"):
             self.controller.back_to_live_game()
 
+    def update_controls_state(self, can_undo=False, is_paused=False, can_pause=True):
+        """Synchronize Undo and Pause/Resume button states and labels."""
+        self.undo_button.config(state=tk.NORMAL if can_undo else tk.DISABLED)
+        self.pause_button.config(
+            text="Resume" if is_paused else "Pause",
+            state=tk.NORMAL if can_pause else tk.DISABLED,
+        )
+
+    def on_undo(self):
+        """Undo the last move via the controller."""
+        if self.controller and hasattr(self.controller, "undo_move"):
+            self.controller.undo_move()
+
+    def on_pause(self):
+        """Pause or resume the game and AI engine via the controller."""
+        if self.controller and hasattr(self.controller, "toggle_pause"):
+            self.controller.toggle_pause()
+
     def show_message(self, title, message):
         """Displays a popup box (useful for win announcements or invalid moves)."""
         messagebox.showinfo(title, message)
 
-    # --- EVENT HANDLERS  ---
+    
 
     def on_canvas_hover(self, event):
         """Highlight the hovered intersection if the human player can play there."""
@@ -448,7 +474,7 @@ class GameView:
         col = round((event.x - self.margin) / self.cell_size)
         row = round((event.y - self.margin) / self.cell_size)
 
-        # Ignore clicks outside the 19x19 boundaries
+        
         if 0 <= row < self.board_size and 0 <= col < self.board_size:
             if self.controller:
                 if (

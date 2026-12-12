@@ -30,6 +30,7 @@ class MinimaxAI:
         self.evaluator = evaluator
         self._deadline = 0.0
         self._nodes = 0
+        self._stop_event = None
 
     def find_best_move(self, board: Board, player: Stone, player_captures: int, opponent_captures: int) -> Move | None:
         """Search for the best move for the given player using iterative deepening."""
@@ -107,8 +108,9 @@ class MinimaxAI:
 
     def minimax(self, board: Board, depth: int, alpha: float, beta: float, current_player: Stone, my_captures: int, opp_captures: int) -> float:
         self._nodes += 1
-        if (self._nodes & 1023) == 0 and time.monotonic() >= self._deadline:
-            raise SearchTimeout()
+        if (self._nodes & 1023) == 0:
+            if (self._stop_event is not None and self._stop_event.is_set()) or time.monotonic() >= self._deadline:
+                raise SearchTimeout()
 
 
         if depth == 0:

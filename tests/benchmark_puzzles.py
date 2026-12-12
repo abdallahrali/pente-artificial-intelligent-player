@@ -1,6 +1,6 @@
 """Benchmark runner for comparing Pente AI heuristics on cached puzzle samples.
 
-Runs two experiment suites across all heuristics registered in `HEURISTICS`:
+Runs two experiment suites across all heuristics registered in HEURISTICS:
 1. Depth sweep: depths [1, 2, 3, 5, 10, 30] with a high time limit.
 2. Time-limit sweep: time limits [1, 2, 3, 5, 10, 30] seconds at depth 30.
 """
@@ -31,8 +31,8 @@ TIME_LIMITS = [1, 2, 3, 5, 10, 30]
 HIGH_TIME_LIMIT = 300
 DEEP_SEARCH_DEPTH = 30
 
-# Register heuristics to compare here. Any class/object providing
-# `evaluate_board(board, player, my_captures, opp_captures) -> float` is supported.
+
+
 HEURISTICS: dict[str, Any] = {
     "PatternHeuristicEvaluator": PatternHeuristicEvaluator(),
     "PotentialHeuristicEvaluator": PotentialHeuristicEvaluator(),
@@ -41,7 +41,7 @@ HEURISTICS: dict[str, Any] = {
 
 @dataclass(frozen=True)
 class PuzzleCase:
-    """Single cleaned puzzle loaded from `test_puzzles/`."""
+    """Single cleaned puzzle loaded from test_puzzles/."""
 
     win_ply: int
     player_to_move: Stone
@@ -74,7 +74,7 @@ class PuzzleResult:
 
 @dataclass(frozen=True)
 class BenchmarkSummary:
-    """Aggregated metrics across all puzzles for one `BenchmarkConfig`."""
+    """Aggregated metrics across all puzzles for one BenchmarkConfig."""
 
     total: int
     solved: int
@@ -89,11 +89,11 @@ class BenchmarkSummary:
 
 
 def load_puzzles(puzzle_dir: Path = PUZZLE_DIR) -> list[PuzzleCase]:
-    """Load all cleaned `puzzle_*.json` files from `puzzle_dir`."""
+    """Load all cleaned puzzle_*.json files from puzzle_dir."""
     files = sorted(puzzle_dir.glob("puzzle_*.json"))
     if not files:
         raise FileNotFoundError(
-            f"No puzzle_*.json files found in {puzzle_dir}. Run `python3 tests/fetch_puzzles.py` first."
+            f"No puzzle_*.json files found in {puzzle_dir}. Run python3 tests/fetch_puzzles.py first."
         )
 
     cases: list[PuzzleCase] = []
@@ -126,7 +126,7 @@ def load_puzzles(puzzle_dir: Path = PUZZLE_DIR) -> list[PuzzleCase]:
 
 
 def evaluate_puzzle(case: PuzzleCase, ai: MinimaxAI) -> PuzzleResult:
-    """Run `ai` on a single `PuzzleCase` and check if it picks `expected_move`."""
+    """Run ai on a single PuzzleCase and check if it picks expected_move."""
     start = time.perf_counter()
     move = ai.find_best_move(
         case.board.copy(),

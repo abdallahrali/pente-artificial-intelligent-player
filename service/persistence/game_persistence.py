@@ -22,7 +22,7 @@ class GamePersistence:
         if state is None:
             raise ValueError("Can't save an empty game state")
 
-        #Check if directory path is valid
+        
         direc=os.path.dirname(os.path.abspath(self.save_file_path))
         if direc:
             os.makedirs(direc,exist_ok=True)
@@ -31,7 +31,7 @@ class GamePersistence:
 
     def load_game(self) -> GameState:
         """Read and deserialize a GameState object from disk using pickle."""
-        #Check if saved file exists
+        
         if not os.path.exists(self.save_file_path):
             raise FileNotFoundError(f"Save file not found: {self.save_file_path}")
         with open(self.save_file_path,"rb") as file:

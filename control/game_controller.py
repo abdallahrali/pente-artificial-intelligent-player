@@ -50,7 +50,7 @@ class GameController:
             and hasattr(game, "update_board")
             and not hasattr(game, "make_move")
         ):
-            view = game  # type: ignore[assignment]
+            view = game  
             game = None
 
         self.game: Game = game if isinstance(game, Game) else Game()
@@ -62,6 +62,8 @@ class GameController:
         self._session_version: int = 0
         self._last_move: Optional[Move] = None
         self._history_view_index: Optional[int] = None
+        self._paused: bool = False
+        self._ai_stop_event: Optional[threading.Event] = None
 
     def start_new_game(
         self,
@@ -76,9 +78,11 @@ class GameController:
     ) -> None:
         """Configure players for the chosen mode/difficulty/heuristic, start a match, and refresh the view."""
         self._session_version += 1
+        self._cancel_ai_search()
         self._ai_thinking = False
         self._last_move = None
         self._history_view_index = None
+        self._paused = False
 
         preset_depth, preset_time = self._DIFFICULTY_PRESETS.get(difficulty, (2, 2.0))
         resolved_depth = max(1, int(depth)) if depth is not None else preset_depth
@@ -127,7 +131,7 @@ class GameController:
         col: Optional[int] = None,
     ) -> None:
         """Process a human player's move (from row/col click or Move object) and update state."""
-        if self._ai_thinking or self.is_viewing_history():
+        if self._ai_thinking or self._paused or self.is_viewing_history():
             return
 
         status = self.game.get_game_status()
@@ -139,7 +143,7 @@ class GameController:
         if status != GameStatus.IN_PROGRESS or self._is_ai_turn():
             return
 
-        move = Move(int(move_or_row), int(col)) if col is not None else move_or_row  # type: ignore[arg-type]
+        move = Move(int(move_or_row), int(col)) if col is not None else move_or_row  
 
         if not self.game.make_move(move):
             return
@@ -155,13 +159,78 @@ class GameController:
 
     def can_play_at(self, row: int, col: int) -> bool:
         """Return True if a human player can currently play at (row, col)."""
-        if self._ai_thinking or self.is_viewing_history():
+        if self._ai_thinking or self._paused or self.is_viewing_history():
             return False
         if self.game.get_game_status() != GameStatus.IN_PROGRESS:
             return False
         if self._is_ai_turn():
             return False
         return PenteRules.is_valid_move(self.game.board, Move(row, col))
+
+    def is_paused(self) -> bool:
+        """Return True when the game and AI engine are paused."""
+        return self._paused
+
+    def toggle_pause(self) -> None:
+        """Pause or resume the active match and AI search."""
+        if self.game.get_game_status() != GameStatus.IN_PROGRESS:
+            return
+
+        if not self._paused:
+            self._paused = True
+            if self._ai_thinking:
+                self._session_version += 1
+                self._cancel_ai_search()
+                self._ai_thinking = False
+            self.update_game_display()
+        else:
+            self._paused = False
+            self.update_game_display()
+            if self.game.get_game_status() == GameStatus.IN_PROGRESS and self._is_ai_turn():
+                self._schedule_ai_turn()
+
+    def undo_move(self) -> None:
+        """Undo the last move (or AI+human pair in PvAI) and restore the previous board state."""
+        history = getattr(self.game, "move_history", [])
+        if not history:
+            return
+
+        if self._ai_thinking:
+            self._session_version += 1
+            self._cancel_ai_search()
+            self._ai_thinking = False
+
+        self._history_view_index = None
+
+        
+        
+        human_player = next((p for p in self.game.players if isinstance(p, HumanPlayer)), None)
+        ai_player = next((p for p in self.game.players if isinstance(p, AIPlayer)), None)
+        if (
+            human_player is not None
+            and ai_player is not None
+            and len(history) >= 2
+            and history[-1].get("color") == ai_player.get_color()
+            and (
+                isinstance(self.game.current_player, HumanPlayer)
+                or self.game.get_game_status() != GameStatus.IN_PROGRESS
+            )
+        ):
+            self.game.undo_last_move()
+            self.game.undo_last_move()
+        else:
+            self.game.undo_last_move()
+
+        updated_history = getattr(self.game, "move_history", [])
+        self._last_move = updated_history[-1]["move"] if updated_history else None
+        self.update_game_display()
+
+        if (
+            not self._paused
+            and self.game.get_game_status() == GameStatus.IN_PROGRESS
+            and self._is_ai_turn()
+        ):
+            self._schedule_ai_turn()
 
     def is_viewing_history(self) -> bool:
         """Return True when the user is previewing a historical move instead of the live board."""
@@ -216,14 +285,14 @@ class GameController:
         )
 
         if viewing_history:
-            entry = history[self._history_view_index]  # type: ignore[index]
+            entry = history[self._history_view_index]  
             grid = self._extract_board_grid(entry["board"])
             last_move = entry["move"]
             black_captures = entry["black_captures"]
             white_captures = entry["white_captures"]
             color_label = "Black" if entry["color"] == Stone.BLACK else "White"
             turn_text = (
-                f"History (Move {self._history_view_index + 1}/{len(history)} — {color_label})"  # type: ignore[operator]
+                f"History (Move {self._history_view_index + 1}/{len(history)} - {color_label})"  
             )
         else:
             grid = self._extract_board_grid()
@@ -243,6 +312,13 @@ class GameController:
                 history,
                 active_index=self._history_view_index if viewing_history else None,
                 is_viewing_history=viewing_history,
+            )
+        if hasattr(self.view, "update_controls_state"):
+            can_pause = self.game.get_game_status() == GameStatus.IN_PROGRESS
+            self.view.update_controls_state(
+                can_undo=len(history) > 0,
+                is_paused=self._paused,
+                can_pause=can_pause,
             )
 
     def save_session(self) -> None:
@@ -268,8 +344,10 @@ class GameController:
         try:
             snapshot = self.persistence.load_game()
             self._session_version += 1
+            self._cancel_ai_search()
             self._ai_thinking = False
             self._history_view_index = None
+            self._paused = False
             self.game.restore(snapshot)
             self._reconstruct_opening_history_if_needed()
             history = getattr(self.game, "move_history", [])
@@ -459,18 +537,29 @@ class GameController:
         for player in self.game.players:
             if player is not current:
                 return player
-        return current  # type: ignore[return-value]
+        return current  
+
+    def _cancel_ai_search(self) -> None:
+        """Signal any active MinimaxAI worker thread to stop early."""
+        if self._ai_stop_event is not None:
+            self._ai_stop_event.set()
+            self._ai_stop_event = None
 
     def _schedule_ai_turn(self) -> None:
         """Run AI move selection in a background thread so Tkinter remains responsive."""
-        if not self._is_ai_turn():
+        if self._paused or not self._is_ai_turn():
             return
 
+        self._cancel_ai_search()
+        stop_event = threading.Event()
+        self._ai_stop_event = stop_event
         self._ai_thinking = True
         self.update_game_display()
 
         session_version = self._session_version
-        ai_snapshot: AIPlayer = copy.deepcopy(self.game.current_player)  # type: ignore[assignment]
+        ai_snapshot: AIPlayer = copy.deepcopy(self.game.current_player)  
+        if hasattr(ai_snapshot, "_ai") and ai_snapshot._ai is not None:
+            ai_snapshot._ai._stop_event = stop_event
         opponent_snapshot: Player = copy.deepcopy(self._get_opponent_player())
         board_snapshot = self.game.board.copy()
         tk_root = getattr(self.view, "root", None)
@@ -549,6 +638,8 @@ class GameController:
             return "In Progress"
 
         color_label = "Black" if current.get_color() == Stone.BLACK else "White"
+        if self._paused:
+            return f"{color_label} (Paused)"
         if self._ai_thinking:
             return f"{color_label} (AI Thinking...)"
         if isinstance(current, AIPlayer):

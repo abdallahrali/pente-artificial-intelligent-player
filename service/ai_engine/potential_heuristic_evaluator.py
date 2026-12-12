@@ -12,7 +12,7 @@ class PotentialHeuristicEvaluator(HeuristicEvaluator):
 
     DIRECTIONS: tuple[tuple[int, int], ...] = HeuristicEvaluator.DIRECTIONS
 
-    # Sliding 5-cell live window weights feature
+    
     WEIGHT_WINDOW_1 = 2
     WEIGHT_WINDOW_2 = 15
     WEIGHT_WINDOW_3 = 120
@@ -20,10 +20,10 @@ class PotentialHeuristicEvaluator(HeuristicEvaluator):
     WEIGHT_IMMEDIATE_THREAT_WIN = HeuristicEvaluator.WEIGHT_IMMEDIATE_THREAT_WIN
     WEIGHT_COMPLETE_PENTE = HeuristicEvaluator.WEIGHT_COMPLETE_PENTE
 
-    # Multi-axis intersection / fork synergy feature
+    
     WEIGHT_PIVOT_FORK = 1500
 
-    # Stone connectivity & cluster cohesion feature
+    
     WEIGHT_ORTHO_NEIGHBOR = 4
     WEIGHT_DIAG_NEIGHBOR = 6
 
@@ -34,7 +34,7 @@ class PotentialHeuristicEvaluator(HeuristicEvaluator):
         player_captures: int,
         opponent_captures: int,
     ) -> int:
-        """Evaluate the board for `player` (player next to move) minus `opponent`."""
+        """Evaluate the board for player (player next to move) minus opponent."""
         opponent = Stone.BLACK if player is Stone.WHITE else Stone.WHITE
         bbox = self._compute_bounding_box(board)
         player_score = self._evaluate_player(
@@ -67,7 +67,7 @@ class PotentialHeuristicEvaluator(HeuristicEvaluator):
         player_captures: int,
         opp_captures: int,
     ) -> int:
-        """Compute the total feature score for `player`."""
+        """Compute the total feature score for player."""
         score = HeuristicEvaluator.evaluate_captures(
             board=board,
             player=player,

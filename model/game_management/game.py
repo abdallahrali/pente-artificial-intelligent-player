@@ -157,6 +157,42 @@ class Game:
             self.players[0] if self.players else None,
         )
 
+    def undo_last_move(self) -> bool:
+        """Revert the most recent move using move_history and restore board, captures, and turn."""
+        if not self.move_history:
+            return False
+
+        popped = self.move_history.pop()
+        if self.move_history:
+            prev = self.move_history[-1]
+            prev_board = prev["board"]
+            self.board = (
+                prev_board.copy() if hasattr(prev_board, "copy") else copy.deepcopy(prev_board)
+            )
+            black_caps = prev.get("black_captures", 0)
+            white_caps = prev.get("white_captures", 0)
+        else:
+            board_size = getattr(self.board, "_size", 19)
+            self.board = Board(size=board_size)
+            black_caps = 0
+            white_caps = 0
+
+        for player in self.players:
+            player.reset_captured_pairs()
+            caps = black_caps if player.get_color() == Stone.BLACK else white_caps
+            if caps > 0:
+                player.add_captured_pairs(caps)
+
+        undone_color = popped.get("color")
+        if undone_color is not None:
+            self.current_player = next(
+                (p for p in self.players if p.get_color() == undone_color),
+                self.players[0] if self.players else None,
+            )
+
+        self.game_status = GameStatus.IN_PROGRESS
+        return True
+
     def _record_move_history(
         self, move: Move, player_color: Stone, captured_pairs: int = 0
     ) -> None:

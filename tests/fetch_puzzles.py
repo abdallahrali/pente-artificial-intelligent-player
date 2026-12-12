@@ -1,8 +1,8 @@
 """Deterministic Pente puzzle fetcher for local AI benchmarking.
 
 Fetches a fixed set of 72 daily Pente puzzles from playabstractgames.com
-by walking backwards via `prevDay` from 2026-12-11 to 2026-10-01 and stores
-them locally under `test_puzzles/` (gitignored).
+by walking backwards via prevDay from 2026-12-11 to 2026-10-01 and stores
+them locally under test_puzzles/ (gitignored).
 """
 
 from __future__ import annotations
@@ -45,7 +45,7 @@ def fetch_puzzle_samples(
     start_day: str = DEFAULT_START_DAY,
     today: str = DEFAULT_TODAY,
 ) -> list[dict[str, Any]]:
-    """Deterministically collect `count` puzzles walking backwards via `prevDay`."""
+    """Deterministically collect count puzzles walking backwards via prevDay."""
     samples: list[dict[str, Any]] = []
     seen_days: set[str] = set()
     current_day: str | None = start_day
@@ -75,7 +75,7 @@ def fetch_puzzle_samples(
 
 
 def format_puzzle_filename(day: str) -> str:
-    """Convert YYYY-MM-DD into `puzzle_DD-MM-YYYY.json`."""
+    """Convert YYYY-MM-DD into puzzle_DD-MM-YYYY.json."""
     yyyy, mm, dd = day.split("-")
     return f"puzzle_{dd}-{mm}-{yyyy}.json"
 
@@ -97,7 +97,7 @@ def clean_puzzle(day: str, puzzle: dict[str, Any]) -> dict[str, Any]:
 
 
 def save_puzzles(samples: list[dict[str, Any]], output_dir: Path) -> None:
-    """Write each cleaned puzzle sample to its own JSON file in `output_dir`."""
+    """Write each cleaned puzzle sample to its own JSON file in output_dir."""
     output_dir.mkdir(parents=True, exist_ok=True)
     for sample in samples:
         payload = clean_puzzle(sample["day"], sample["puzzle"])
