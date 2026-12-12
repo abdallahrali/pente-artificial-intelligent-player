@@ -10,15 +10,27 @@ if TYPE_CHECKING:
     from model.board_representation.board import Board
     from model.board_representation.move import Move
     from model.board_representation.stone import Stone
+    from service.ai_engine.heuristic_evaluator import HeuristicEvaluator
     from service.ai_engine.minimax_ai import MinimaxAI
 
 
 class AIPlayer(Player):
     """Represents an AI-controlled Pente player."""
 
-    def __init__(self, name, color: Stone, ai: Optional[MinimaxAI] = None, captured_pairs: int = 0) -> None:
+    def __init__(
+        self,
+        name,
+        color: Stone,
+        ai: Optional[MinimaxAI] = None,
+        captured_pairs: int = 0,
+        evaluator: Optional[HeuristicEvaluator] = None,
+    ) -> None:
         """Initialize an AI player linked to a MinimaxAI engine."""
         super().__init__(name, color, captured_pairs)
+        if ai is None and evaluator is not None:
+            from service.ai_engine.minimax_ai import MinimaxAI
+
+            ai = MinimaxAI(evaluator=evaluator)
         self._ai = ai
 
     def make_move(self, board: Board, other_player: Player) -> Optional[Move]:

@@ -18,7 +18,12 @@ class SearchTimeout(Exception):
 class MinimaxAI:
     """Computes best moves using minimax search with alpha-beta pruning."""
 
-    def __init__(self, time_limit: int = 2, search_depth: int = 4, evaluator=HeuristicEvaluator):
+    def __init__(
+        self,
+        evaluator,
+        time_limit: int = 2,
+        search_depth: int = 4,
+    ):
         """Initialize the AI with configuration parameters."""
         self.time_limit = 1000
         self.search_depth = search_depth

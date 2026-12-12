@@ -21,8 +21,9 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from model.board_representation.board import Board
 from model.board_representation.stone import Stone
-from service.ai_engine.heuristic_evaluator import HeuristicEvaluator
 from service.ai_engine.minimax_ai import MinimaxAI
+from service.ai_engine.pattern_heuristic_evaluator import PatternHeuristicEvaluator
+from service.ai_engine.potential_heuristic_evaluator import PotentialHeuristicEvaluator
 
 PUZZLE_DIR = PROJECT_ROOT / "test_puzzles"
 DEPTHS = [1, 2, 3, 5, 10, 30]
@@ -33,7 +34,8 @@ DEEP_SEARCH_DEPTH = 30
 # Register heuristics to compare here. Any class/object providing
 # `evaluate_board(board, player, my_captures, opp_captures) -> float` is supported.
 HEURISTICS: dict[str, Any] = {
-    "HeuristicEvaluator": HeuristicEvaluator
+    "PatternHeuristicEvaluator": PatternHeuristicEvaluator(),
+    "PotentialHeuristicEvaluator": PotentialHeuristicEvaluator(),
 }
 
 
@@ -214,7 +216,7 @@ def print_results_table(title: str, rows: list[tuple[BenchmarkConfig, BenchmarkS
     """Print a formatted console table for a benchmark suite."""
     print(f"\n=== {title} ===")
     header = (
-        f"{'Heuristic':<22} {'Depth':>5} {'TimeLim':>7} "
+        f"{'Heuristic':<36} {'Depth':>5} {'TimeLim':>7} "
         f"{'Solved':>8} {'Acc %':>7} {'Avg(s)':>8} {'Tot(s)':>9} {'AvgNodes':>10}  By winPly"
     )
     print(header)
@@ -225,7 +227,7 @@ def print_results_table(title: str, rows: list[tuple[BenchmarkConfig, BenchmarkS
             f"p{ply}:{ok}/{tot}" for ply, (ok, tot) in summary.by_win_ply.items()
         )
         print(
-            f"{cfg.heuristic_name:<22} {cfg.search_depth:>5} {cfg.time_limit:>6}s "
+            f"{cfg.heuristic_name:<36} {cfg.search_depth:>5} {cfg.time_limit:>6}s "
             f"{summary.solved:>3}/{summary.total:<4} {summary.accuracy_pct:>6.1f}% "
             f"{summary.avg_time_sec:>8.3f} {summary.total_time_sec:>9.2f} "
             f"{summary.avg_nodes:>10.0f}  {ply_str}"
