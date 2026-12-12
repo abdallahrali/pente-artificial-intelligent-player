@@ -27,10 +27,14 @@ from service.persistence.game_persistence import GamePersistence
 class GameController:
     """Coordinates user actions, AI turns, display updates, and session persistence."""
 
+    _DIFFICULTY_PRESETS: dict[str, tuple[int, float]] = {
+        "Easy": (1, 1.0),
+        "Medium": (2, 2.0),
+        "Hard": (3, 5.0),
+    }
+
     _DIFFICULTY_DEPTHS: dict[str, int] = {
-        "Easy": 1,
-        "Medium": 2,
-        "Hard": 3,
+        name: preset[0] for name, preset in _DIFFICULTY_PRESETS.items()
     }
 
     def __init__(
@@ -56,6 +60,7 @@ class GameController:
         self.view: Optional[GameView] = view
         self._ai_thinking: bool = False
         self._session_version: int = 0
+        self._last_move: Optional[Move] = None
 
     def start_new_game(
         self,
@@ -65,10 +70,17 @@ class GameController:
         heuristic: Optional[HeuristicEvaluator] = None,
         white_heuristic: Optional[HeuristicEvaluator] = None,
         black_heuristic: Optional[HeuristicEvaluator] = None,
+        depth: Optional[int] = None,
+        time_limit: Optional[float] = None,
     ) -> None:
         """Configure players for the chosen mode/difficulty/heuristic, start a match, and refresh the view."""
         self._session_version += 1
         self._ai_thinking = False
+        self._last_move = None
+
+        preset_depth, preset_time = self._DIFFICULTY_PRESETS.get(difficulty, (2, 2.0))
+        resolved_depth = max(1, int(depth)) if depth is not None else preset_depth
+        resolved_time = max(0.1, float(time_limit)) if time_limit is not None else preset_time
 
         if mode == "PvP":
             self.game.players = [
@@ -76,16 +88,20 @@ class GameController:
                 HumanPlayer("Black", Stone.BLACK),
             ]
         elif mode == "AIvAI":
-            depth = self._DIFFICULTY_DEPTHS.get(difficulty, 2)
-            white_ai = self._create_minimax_ai(depth, evaluator=white_heuristic or heuristic)
-            black_ai = self._create_minimax_ai(depth, evaluator=black_heuristic or heuristic)
+            white_ai = self._create_minimax_ai(
+                resolved_depth, time_limit=resolved_time, evaluator=white_heuristic or heuristic
+            )
+            black_ai = self._create_minimax_ai(
+                resolved_depth, time_limit=resolved_time, evaluator=black_heuristic or heuristic
+            )
             self.game.players = [
                 AIPlayer("White (AI)", Stone.WHITE, ai=white_ai),
                 AIPlayer("Black (AI)", Stone.BLACK, ai=black_ai),
             ]
         else:
-            depth = self._DIFFICULTY_DEPTHS.get(difficulty, 2)
-            ai_engine = self._create_minimax_ai(depth, evaluator=heuristic)
+            ai_engine = self._create_minimax_ai(
+                resolved_depth, time_limit=resolved_time, evaluator=heuristic
+            )
             if human_color == Stone.WHITE:
                 self.game.players = [
                     HumanPlayer("White", Stone.WHITE),
@@ -126,11 +142,11 @@ class GameController:
         if not self.game.make_move(move):
             return
 
+        self._last_move = move
         self.update_game_display()
+        if self.view is not None and hasattr(self.view, "root") and hasattr(self.view.root, "update_idletasks"):
+            self.view.root.update_idletasks()
         self._announce_if_game_over()
-
-        if self.game.get_game_status() == GameStatus.IN_PROGRESS and self._is_ai_turn():
-            self._schedule_ai_turn()
 
         if self.game.get_game_status() == GameStatus.IN_PROGRESS and self._is_ai_turn():
             self._schedule_ai_turn()
@@ -151,7 +167,10 @@ class GameController:
             return
 
         grid = self._extract_board_grid()
-        self.view.update_board(grid)
+        try:
+            self.view.update_board(grid, last_move=self._last_move)
+        except TypeError:
+            self.view.update_board(grid)
 
         black_captures = self._get_captures_for_color(Stone.BLACK)
         white_captures = self._get_captures_for_color(Stone.WHITE)
@@ -182,6 +201,7 @@ class GameController:
             snapshot = self.persistence.load_game()
             self._session_version += 1
             self._ai_thinking = False
+            self._last_move = None
             self.game.restore(snapshot)
             self._sync_view_controls()
             self.update_game_display()
@@ -228,6 +248,16 @@ class GameController:
             if self.view is not None and hasattr(self.view, "get_selected_black_heuristic")
             else None
         )
+        depth = (
+            self.view.get_selected_depth()
+            if self.view is not None and hasattr(self.view, "get_selected_depth")
+            else None
+        )
+        time_limit = (
+            self.view.get_selected_time_limit()
+            if self.view is not None and hasattr(self.view, "get_selected_time_limit")
+            else None
+        )
         self.start_new_game(
             mode=mode,
             difficulty=difficulty,
@@ -235,6 +265,8 @@ class GameController:
             heuristic=heuristic,
             white_heuristic=white_heuristic,
             black_heuristic=black_heuristic,
+            depth=depth,
+            time_limit=time_limit,
         )
 
     def has_active_moves(self) -> bool:
@@ -260,18 +292,19 @@ class GameController:
         if len(ai_players) == 2 and human_player is None:
             white_ai = next((p for p in ai_players if p.get_color() == Stone.WHITE), ai_players[0])
             black_ai = next((p for p in ai_players if p.get_color() == Stone.BLACK), ai_players[1])
-            depth = getattr(getattr(white_ai, "_ai", None), "search_depth", 2)
-            difficulty = next(
-                (name for name, d in self._DIFFICULTY_DEPTHS.items() if d == depth),
-                "Medium",
-            )
-            white_heur = getattr(getattr(white_ai, "_ai", None), "evaluator", None)
+            ai_engine = getattr(white_ai, "_ai", None)
+            depth = getattr(ai_engine, "search_depth", 2)
+            time_limit = float(getattr(ai_engine, "time_limit", 2.0))
+            difficulty = self._match_difficulty_preset(depth, time_limit)
+            white_heur = getattr(ai_engine, "evaluator", None)
             black_heur = getattr(getattr(black_ai, "_ai", None), "evaluator", None)
             self.view.sync_controls(
                 mode="AIvAI",
                 difficulty=difficulty,
                 white_heuristic=white_heur,
                 black_heuristic=black_heur,
+                depth=depth,
+                time_limit=time_limit,
             )
         elif ai_players:
             ai_player = ai_players[0]
@@ -281,29 +314,40 @@ class GameController:
                 if human_player is not None and human_player.get_color() == Stone.BLACK
                 else "White"
             )
-            depth = getattr(getattr(ai_player, "_ai", None), "search_depth", 2)
-            difficulty = next(
-                (name for name, d in self._DIFFICULTY_DEPTHS.items() if d == depth),
-                "Medium",
-            )
-            heuristic = getattr(getattr(ai_player, "_ai", None), "evaluator", None)
+            ai_engine = getattr(ai_player, "_ai", None)
+            depth = getattr(ai_engine, "search_depth", 2)
+            time_limit = float(getattr(ai_engine, "time_limit", 2.0))
+            difficulty = self._match_difficulty_preset(depth, time_limit)
+            heuristic = getattr(ai_engine, "evaluator", None)
             self.view.sync_controls(
                 mode=mode,
                 difficulty=difficulty,
                 human_color=human_color,
                 heuristic=heuristic,
+                depth=depth,
+                time_limit=time_limit,
             )
         elif self.game.players:
             self.view.sync_controls(mode="PvP")
 
+    @classmethod
+    def _match_difficulty_preset(cls, depth: int, time_limit: float) -> str:
+        """Return matching preset name for (depth, time_limit), or 'Custom'."""
+        for name, (preset_depth, preset_time) in cls._DIFFICULTY_PRESETS.items():
+            if depth == preset_depth and abs(float(time_limit) - preset_time) < 1e-6:
+                return name
+        return "Custom"
+
     def _create_minimax_ai(
         self,
         depth: int,
+        time_limit: float = 2.0,
         evaluator: Optional[HeuristicEvaluator] = None,
     ) -> MinimaxAI:
-        """Instantiate MinimaxAI with the requested search depth and heuristic evaluator."""
+        """Instantiate MinimaxAI with the requested search depth, time limit, and heuristic evaluator."""
         return MinimaxAI(
             search_depth=depth,
+            time_limit=time_limit,
             evaluator=evaluator if evaluator is not None else PatternHeuristicEvaluator(),
         )
 
@@ -353,7 +397,8 @@ class GameController:
 
         self._ai_thinking = False
         if ai_move is not None and self.game.get_game_status() == GameStatus.IN_PROGRESS:
-            self.game.make_move(ai_move)
+            if self.game.make_move(ai_move):
+                self._last_move = ai_move
 
         self.update_game_display()
         self._announce_if_game_over()

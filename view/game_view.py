@@ -13,18 +13,30 @@ _LABEL_POTENTIAL = "Potential & Positional"
 class GameView:
 
     """Tkinter-based graphical interface for rendering the Pente board and controls."""
+
+    _DIFFICULTY_PRESETS = {
+        "Easy": (1, 5.0),
+        "Medium": (2, 20.0),
+        "Hard": (3, 120.0),
+    }
+
     def __init__(self, root, controller=None):
         self.root = root
-        self.controller = controller  
+        self.controller = controller
         self.root.title("Pente AI Game")
-        self.root.resizable(False, False)
+        self.root.resizable(True, True)
+        self.root.minsize(760, 680)
 
-        # Some constants to use
+        # Board geometry and state
         self.board_size = 19
-        self.cell_size = 32       # Pixels between grid lines
-        self.margin = 30          # Padding around the edges
-        self.stone_radius = 13    # Size of each stone
-        canvas_px = self.margin * 2 + self.cell_size * (self.board_size - 1)
+        self._canvas_side = 640
+        self.cell_size = 32.0
+        self.margin = 36.0
+        self.stone_radius = 13.0
+        self._recalculate_board_geometry(self._canvas_side)
+        self._current_grid = None
+        self._last_move = None
+        self._updating_difficulty_fields = False
 
         # --- TOP CONTROL PANEL ---
         top_frame = tk.Frame(self.root, pady=8, padx=10, bg="#f0f0f0")
@@ -33,12 +45,43 @@ class GameView:
         # (PvP vs PvAI vs AIvAI)
         tk.Label(top_frame, text="Mode:", bg="#f0f0f0").pack(side=tk.LEFT)
         self.mode_var = tk.StringVar(value="PvAI")
-        tk.OptionMenu(top_frame, self.mode_var, "PvP", "PvAI", "AIvAI").pack(side=tk.LEFT, padx=(2, 10))
+        tk.OptionMenu(top_frame, self.mode_var, "PvP", "PvAI", "AIvAI").pack(side=tk.LEFT, padx=(2, 8))
 
-        # AI Difficulty
+        # AI Difficulty & Minimax parameters
         tk.Label(top_frame, text="Difficulty:", bg="#f0f0f0").pack(side=tk.LEFT)
         self.diff_var = tk.StringVar(value="Medium")
-        tk.OptionMenu(top_frame, self.diff_var, "Easy", "Medium", "Hard").pack(side=tk.LEFT, padx=(2, 10))
+        tk.OptionMenu(
+            top_frame, self.diff_var, "Easy", "Medium", "Hard", "Custom"
+        ).pack(side=tk.LEFT, padx=(2, 8))
+
+        default_depth, default_time = self._DIFFICULTY_PRESETS["Medium"]
+        tk.Label(top_frame, text="Depth:", bg="#f0f0f0").pack(side=tk.LEFT)
+        self.depth_var = tk.StringVar(value=str(default_depth))
+        self.depth_spinbox = tk.Spinbox(
+            top_frame,
+            from_=1,
+            to=30,
+            increment=1,
+            width=4,
+            textvariable=self.depth_var,
+        )
+        self.depth_spinbox.pack(side=tk.LEFT, padx=(2, 8))
+
+        tk.Label(top_frame, text="Time (s):", bg="#f0f0f0").pack(side=tk.LEFT)
+        self.time_limit_var = tk.StringVar(value=f"{default_time:g}")
+        self.time_limit_spinbox = tk.Spinbox(
+            top_frame,
+            from_=0.5,
+            to=100000.0,
+            increment=0.5,
+            width=6,
+            textvariable=self.time_limit_var,
+        )
+        self.time_limit_spinbox.pack(side=tk.LEFT, padx=(2, 10))
+
+        self.diff_var.trace_add("write", self._on_difficulty_change)
+        self.depth_var.trace_add("write", self._on_param_change)
+        self.time_limit_var.trace_add("write", self._on_param_change)
 
         # Human Stone Color (PvAI)
         self.color_var = tk.StringVar(value="White")
@@ -91,11 +134,19 @@ class GameView:
         )
         self.captures_label.pack(side=tk.RIGHT)
 
-        # --- ( 19x19 )BOARD CANVAS ---
+        # --- ( 19x19 ) BOARD CANVAS ---
+        self.board_frame = tk.Frame(self.root, bg="#f0f0f0")
+        self.board_frame.pack(fill=tk.BOTH, expand=True, padx=10, pady=(0, 10))
+        self.board_frame.bind("<Configure>", self._on_board_frame_configure)
+
         self.canvas = tk.Canvas(
-            self.root, width=canvas_px, height=canvas_px, bg="#DEB887", highlightthickness=0
+            self.board_frame,
+            width=self._canvas_side,
+            height=self._canvas_side,
+            bg="#DEB887",
+            highlightthickness=0,
         )
-        self.canvas.pack(padx=10, pady=10)
+        self.canvas.pack(expand=True)
 
       
         self.canvas.bind("<Button-1>", self.on_canvas_click)
@@ -113,8 +164,24 @@ class GameView:
         else:
             self.on_new_game()
 
+    def _recalculate_board_geometry(self, side: int) -> None:
+        """Compute cell size, margin, and stone radius for a square canvas of the given side."""
+        self.cell_size = side / (self.board_size + 1.4)
+        self.margin = (side - self.cell_size * (self.board_size - 1)) / 2.0
+        self.stone_radius = self.cell_size * 0.41
+
+    def _on_board_frame_configure(self, event) -> None:
+        """Resize and redraw the square board canvas when the window is resized or maximized."""
+        side = max(280, min(event.width, event.height))
+        if side == self._canvas_side:
+            return
+        self._canvas_side = side
+        self.canvas.config(width=side, height=side)
+        self._recalculate_board_geometry(side)
+        self._redraw_current_state()
+
     def draw_board(self):
-        """Draws the 19x19 grid lines and traditional Pente star points."""
+        """Draws the 19x19 grid lines, 4-sided coordinate labels, and traditional Pente star points."""
         self.canvas.delete("all")
         end_pos = self.margin + self.cell_size * (self.board_size - 1)
 
@@ -124,27 +191,83 @@ class GameView:
             self.canvas.create_line(self.margin, pos, end_pos, pos, fill="#333333")
             self.canvas.create_line(pos, self.margin, pos, end_pos, fill="#333333")
 
+        # Coordinate labels on all 4 sides (columns: A-S, rows: 1-19).
+        font_size = max(8, int(self.cell_size * 0.34))
+        label_font = ("Arial", font_size, "bold")
+        label_offset = self.stone_radius + (self.margin - self.stone_radius) * 0.52
+        for i in range(self.board_size):
+            pos = self.margin + i * self.cell_size
+            col_label = chr(ord("A") + i)
+            row_label = str(i + 1)
+            self.canvas.create_text(
+                pos, self.margin - label_offset, text=col_label, font=label_font, fill="#2c2c2c"
+            )
+            self.canvas.create_text(
+                pos, end_pos + label_offset, text=col_label, font=label_font, fill="#2c2c2c"
+            )
+            self.canvas.create_text(
+                self.margin - label_offset, pos, text=row_label, font=label_font, fill="#2c2c2c"
+            )
+            self.canvas.create_text(
+                end_pos + label_offset, pos, text=row_label, font=label_font, fill="#2c2c2c"
+            )
+
         # Small dots on intersections
+        dot_r = max(2.5, self.cell_size * 0.1)
         star_points = [(3, 3), (3, 15), (9, 9), (15, 3), (15, 15)]
         for r, c in star_points:
             x = self.margin + c * self.cell_size
             y = self.margin + r * self.cell_size
-            self.canvas.create_oval(x - 3, y - 3, x + 3, y + 3, fill="#333333")
+            self.canvas.create_oval(x - dot_r, y - dot_r, x + dot_r, y + dot_r, fill="#333333")
 
-    def update_board(self, grid):
-
+    def update_board(self, grid, last_move=None):
         """
-        Redraws the board and places stones based on a 19x19 2D list/grid.
-
+        Redraws the board and places stones based on a 19x19 2D list/grid,
+        highlighting the last played stone if provided.
         """
+        self._current_grid = grid
+        self._last_move = last_move
+        self._redraw_current_state()
+
+    def _redraw_current_state(self):
+        """Redraw the board grid, stored stones, and last-move indicator."""
         self.draw_board()
+        if self._current_grid is None:
+            return
         for row in range(self.board_size):
             for col in range(self.board_size):
-                cell = str(grid[row][col]).upper()
+                cell = str(self._current_grid[row][col]).upper()
                 if "BLACK" in cell:
                     self._draw_stone(row, col, "black")
                 elif "WHITE" in cell:
                     self._draw_stone(row, col, "white")
+
+        if self._last_move is not None:
+            lr = self._last_move.get_row()
+            lc = self._last_move.get_col()
+            if 0 <= lr < self.board_size and 0 <= lc < self.board_size:
+                cell = str(self._current_grid[lr][lc]).upper()
+                if "BLACK" in cell:
+                    self._draw_last_move_indicator(lr, lc, "black")
+                elif "WHITE" in cell:
+                    self._draw_last_move_indicator(lr, lc, "white")
+
+    def _draw_last_move_indicator(self, row, col, stone_color):
+        """Draw a contrasting marker on the most recently played stone."""
+        x = self.margin + col * self.cell_size
+        y = self.margin + row * self.cell_size
+        r = max(3.0, self.stone_radius * 0.32)
+        outline = "#ffffff" if stone_color == "black" else "#111111"
+        self.canvas.create_oval(
+            x - r,
+            y - r,
+            x + r,
+            y + r,
+            fill="#ff3b30",
+            outline=outline,
+            width=1.2,
+            tags="last_move_marker",
+        )
 
     def _draw_stone(self, row, col, color):
 
@@ -205,6 +328,17 @@ class GameView:
         # Ignore clicks outside the 19x19 boundaries
         if 0 <= row < self.board_size and 0 <= col < self.board_size:
             if self.controller:
+                if (
+                    hasattr(self.controller, "can_play_at")
+                    and self.controller.can_play_at(row, col)
+                ):
+                    turn_text = self.turn_label.cget("text").upper()
+                    stone_color = "black" if "BLACK" in turn_text else "white"
+                    self.canvas.delete("hover_marker")
+                    self.canvas.delete("last_move_marker")
+                    self._draw_stone(row, col, stone_color)
+                    self._draw_last_move_indicator(row, col, stone_color)
+                    self.canvas.update_idletasks()
                 self.controller.handle_player_move(row, col)
             else:
                 print(f"Can't find the controller.")
@@ -236,11 +370,21 @@ class GameView:
         heuristic=None,
         white_heuristic=None,
         black_heuristic=None,
+        depth=None,
+        time_limit=None,
     ):
         """Synchronize top-bar controls to match a loaded game state."""
         self.mode_var.set(mode)
-        if difficulty is not None:
-            self.diff_var.set(difficulty)
+        self._updating_difficulty_fields = True
+        try:
+            if difficulty is not None:
+                self.diff_var.set(difficulty)
+            if depth is not None:
+                self.depth_var.set(str(depth))
+            if time_limit is not None:
+                self.time_limit_var.set(f"{float(time_limit):g}")
+        finally:
+            self._updating_difficulty_fields = False
         if human_color is not None:
             self.color_var.set(human_color)
             self.color_button.config(text=f"Play: {human_color}")
@@ -250,6 +394,47 @@ class GameView:
             self.white_heuristic_var.set(self._evaluator_to_label(white_heuristic))
         if black_heuristic is not None:
             self.black_heuristic_var.set(self._evaluator_to_label(black_heuristic))
+
+    def _on_difficulty_change(self, *_args):
+        """Apply preset depth and time limit when a non-custom difficulty is selected."""
+        if self._updating_difficulty_fields:
+            return
+        difficulty = self.diff_var.get()
+        if difficulty in self._DIFFICULTY_PRESETS:
+            depth, time_limit = self._DIFFICULTY_PRESETS[difficulty]
+            self._updating_difficulty_fields = True
+            try:
+                self.depth_var.set(str(depth))
+                self.time_limit_var.set(f"{time_limit:g}")
+            finally:
+                self._updating_difficulty_fields = False
+
+    def _on_param_change(self, *_args):
+        """Switch difficulty to Custom when depth or time limit is edited manually."""
+        if self._updating_difficulty_fields:
+            return
+        if self.diff_var.get() != "Custom":
+            self._updating_difficulty_fields = True
+            try:
+                self.diff_var.set("Custom")
+            finally:
+                self._updating_difficulty_fields = False
+
+    def get_selected_depth(self) -> int:
+        """Return the configured minimax search depth (>= 1)."""
+        try:
+            return max(1, int(self.depth_var.get()))
+        except (ValueError, tk.TclError):
+            preset = self._DIFFICULTY_PRESETS.get(self.diff_var.get(), (2, 2.0))
+            return preset[0]
+
+    def get_selected_time_limit(self) -> float:
+        """Return the configured minimax time limit in seconds (>= 0.1)."""
+        try:
+            return max(0.1, float(self.time_limit_var.get()))
+        except (ValueError, tk.TclError):
+            preset = self._DIFFICULTY_PRESETS.get(self.diff_var.get(), (2, 2.0))
+            return preset[1]
 
     def _on_mode_change(self, *_args):
         """Update color toggle and AI heuristic selectors for the active mode."""
@@ -314,6 +499,8 @@ class GameView:
     def on_new_game(self):
         mode = self.mode_var.get()
         difficulty = self.diff_var.get()
+        depth = self.get_selected_depth()
+        time_limit = self.get_selected_time_limit()
         if self.controller:
             self.controller.start_new_game(
                 mode=mode,
@@ -322,6 +509,8 @@ class GameView:
                 heuristic=self.get_selected_heuristic(),
                 white_heuristic=self.get_selected_white_heuristic(),
                 black_heuristic=self.get_selected_black_heuristic(),
+                depth=depth,
+                time_limit=time_limit,
             )
         else:
             print(f"Can't find the controller")

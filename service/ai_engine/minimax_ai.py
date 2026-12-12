@@ -21,11 +21,11 @@ class MinimaxAI:
     def __init__(
         self,
         evaluator,
-        time_limit: int = 2,
+        time_limit: float = 30.0,
         search_depth: int = 4,
     ):
         """Initialize the AI with configuration parameters."""
-        self.time_limit = 1000
+        self.time_limit = float(time_limit)
         self.search_depth = search_depth
         self.evaluator = evaluator
         self._deadline = 0.0
