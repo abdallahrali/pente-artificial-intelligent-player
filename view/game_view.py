@@ -3,6 +3,12 @@ import tkinter as tk
 from tkinter import messagebox
 
 from model.board_representation.stone import Stone
+from service.ai_engine.heuristic_evaluator import HeuristicEvaluator
+from service.ai_engine.pattern_heuristic_evaluator import PatternHeuristicEvaluator
+from service.ai_engine.potential_heuristic_evaluator import PotentialHeuristicEvaluator
+
+_LABEL_PATTERN = "Pattern Table"
+_LABEL_POTENTIAL = "Potential & Positional"
 
 class GameView:
 
@@ -24,10 +30,10 @@ class GameView:
         top_frame = tk.Frame(self.root, pady=8, padx=10, bg="#f0f0f0")
         top_frame.pack(fill=tk.X)
 
-        # (PvP vs PvAI)
+        # (PvP vs PvAI vs AIvAI)
         tk.Label(top_frame, text="Mode:", bg="#f0f0f0").pack(side=tk.LEFT)
         self.mode_var = tk.StringVar(value="PvAI")
-        tk.OptionMenu(top_frame, self.mode_var, "PvP", "PvAI").pack(side=tk.LEFT, padx=(2, 10))
+        tk.OptionMenu(top_frame, self.mode_var, "PvP", "PvAI", "AIvAI").pack(side=tk.LEFT, padx=(2, 10))
 
         # AI Difficulty
         tk.Label(top_frame, text="Difficulty:", bg="#f0f0f0").pack(side=tk.LEFT)
@@ -40,12 +46,36 @@ class GameView:
             top_frame, text="Play: White", command=self.on_toggle_color
         )
         self.color_button.pack(side=tk.LEFT, padx=(0, 10))
-        self.mode_var.trace_add("write", self._on_mode_change)
 
         # Action Buttons
         tk.Button(top_frame, text="New Game", command=self.on_new_game).pack(side=tk.LEFT, padx=3)
         tk.Button(top_frame, text="Save", command=self.on_save).pack(side=tk.LEFT, padx=3)
         tk.Button(top_frame, text="Load", command=self.on_load).pack(side=tk.LEFT, padx=3)
+
+        # --- AI HEURISTIC SELECTION BAR ---
+        ai_frame = tk.Frame(self.root, pady=4, padx=10, bg="#f0f0f0")
+        ai_frame.pack(fill=tk.X)
+
+        heuristic_labels = [_LABEL_PATTERN, _LABEL_POTENTIAL]
+        default_label = _LABEL_PATTERN
+        second_label = _LABEL_POTENTIAL
+
+        # PvAI single heuristic selector
+        self.pvai_heur_label = tk.Label(ai_frame, text="AI Heuristic:", bg="#f0f0f0")
+        self.heuristic_var = tk.StringVar(value=default_label)
+        self.heuristic_menu = tk.OptionMenu(ai_frame, self.heuristic_var, *heuristic_labels)
+
+        # AIvAI independent White/Black heuristic selectors
+        self.white_heur_label = tk.Label(ai_frame, text="White AI:", bg="#f0f0f0")
+        self.white_heuristic_var = tk.StringVar(value=default_label)
+        self.white_heuristic_menu = tk.OptionMenu(ai_frame, self.white_heuristic_var, *heuristic_labels)
+
+        self.black_heur_label = tk.Label(ai_frame, text="Black AI:", bg="#f0f0f0")
+        self.black_heuristic_var = tk.StringVar(value=second_label)
+        self.black_heuristic_menu = tk.OptionMenu(ai_frame, self.black_heuristic_var, *heuristic_labels)
+
+        self.mode_var.trace_add("write", self._on_mode_change)
+        self._on_mode_change()
 
         # --- STATUS & CAPTURED PAIRS BAR ---
         status_frame = tk.Frame(self.root, pady=6, padx=10, bg="#e4e4e4")
@@ -198,7 +228,15 @@ class GameView:
         self.color_button.config(text=f"Play: {new_color}")
         self.on_new_game()
 
-    def sync_controls(self, mode, difficulty=None, human_color=None):
+    def sync_controls(
+        self,
+        mode,
+        difficulty=None,
+        human_color=None,
+        heuristic=None,
+        white_heuristic=None,
+        black_heuristic=None,
+    ):
         """Synchronize top-bar controls to match a loaded game state."""
         self.mode_var.set(mode)
         if difficulty is not None:
@@ -206,11 +244,68 @@ class GameView:
         if human_color is not None:
             self.color_var.set(human_color)
             self.color_button.config(text=f"Play: {human_color}")
+        if heuristic is not None:
+            self.heuristic_var.set(self._evaluator_to_label(heuristic))
+        if white_heuristic is not None:
+            self.white_heuristic_var.set(self._evaluator_to_label(white_heuristic))
+        if black_heuristic is not None:
+            self.black_heuristic_var.set(self._evaluator_to_label(black_heuristic))
 
     def _on_mode_change(self, *_args):
-        """Enable the color toggle button only when PvAI mode is selected."""
-        state = tk.NORMAL if self.mode_var.get() == "PvAI" else tk.DISABLED
-        self.color_button.config(state=state)
+        """Update color toggle and AI heuristic selectors for the active mode."""
+        mode = self.mode_var.get()
+        self.color_button.config(state=tk.NORMAL if mode == "PvAI" else tk.DISABLED)
+
+        for widget in (
+            self.pvai_heur_label,
+            self.heuristic_menu,
+            self.white_heur_label,
+            self.white_heuristic_menu,
+            self.black_heur_label,
+            self.black_heuristic_menu,
+        ):
+            widget.pack_forget()
+
+        if mode == "AIvAI":
+            self.white_heur_label.pack(side=tk.LEFT)
+            self.white_heuristic_menu.config(state=tk.NORMAL)
+            self.white_heuristic_menu.pack(side=tk.LEFT, padx=(2, 12))
+            self.black_heur_label.pack(side=tk.LEFT)
+            self.black_heuristic_menu.config(state=tk.NORMAL)
+            self.black_heuristic_menu.pack(side=tk.LEFT, padx=(2, 10))
+        else:
+            state = tk.NORMAL if mode == "PvAI" else tk.DISABLED
+            self.pvai_heur_label.pack(side=tk.LEFT)
+            self.heuristic_menu.config(state=state)
+            self.heuristic_menu.pack(side=tk.LEFT, padx=(2, 10))
+
+    @staticmethod
+    def _evaluator_to_label(evaluator: HeuristicEvaluator | str) -> str:
+        """Convert a HeuristicEvaluator instance or label to its UI display string."""
+        if isinstance(evaluator, PotentialHeuristicEvaluator):
+            return _LABEL_POTENTIAL
+        if isinstance(evaluator, str) and evaluator == _LABEL_POTENTIAL:
+            return _LABEL_POTENTIAL
+        return _LABEL_PATTERN
+
+    @staticmethod
+    def _label_to_evaluator(label: str) -> HeuristicEvaluator:
+        """Map a UI heuristic display label directly to a HeuristicEvaluator instance."""
+        if label == _LABEL_POTENTIAL:
+            return PotentialHeuristicEvaluator()
+        return PatternHeuristicEvaluator()
+
+    def get_selected_heuristic(self) -> HeuristicEvaluator:
+        """Return the selected PvAI HeuristicEvaluator instance."""
+        return self._label_to_evaluator(self.heuristic_var.get())
+
+    def get_selected_white_heuristic(self) -> HeuristicEvaluator:
+        """Return the selected White AI HeuristicEvaluator instance for AIvAI mode."""
+        return self._label_to_evaluator(self.white_heuristic_var.get())
+
+    def get_selected_black_heuristic(self) -> HeuristicEvaluator:
+        """Return the selected Black AI HeuristicEvaluator instance for AIvAI mode."""
+        return self._label_to_evaluator(self.black_heuristic_var.get())
 
     def get_selected_color(self) -> Stone:
         """Return the selected human stone color as a Stone enum."""
@@ -219,12 +314,14 @@ class GameView:
     def on_new_game(self):
         mode = self.mode_var.get()
         difficulty = self.diff_var.get()
-        human_color = self.color_var.get()
         if self.controller:
             self.controller.start_new_game(
                 mode=mode,
                 difficulty=difficulty,
                 human_color=self.get_selected_color(),
+                heuristic=self.get_selected_heuristic(),
+                white_heuristic=self.get_selected_white_heuristic(),
+                black_heuristic=self.get_selected_black_heuristic(),
             )
         else:
             print(f"Can't find the controller")

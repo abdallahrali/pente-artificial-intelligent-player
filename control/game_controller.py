@@ -17,7 +17,9 @@ from model.game_management.game_status import GameStatus
 from model.game_management.game import Game
 from model.players.ai_player import AIPlayer
 from model.players.human_player import HumanPlayer
+from service.ai_engine.heuristic_evaluator import HeuristicEvaluator
 from service.ai_engine.minimax_ai import MinimaxAI
+from service.ai_engine.pattern_heuristic_evaluator import PatternHeuristicEvaluator
 from service.game_rules.pente_rules import PenteRules
 from service.persistence.game_persistence import GamePersistence
 
@@ -55,8 +57,16 @@ class GameController:
         self._ai_thinking: bool = False
         self._session_version: int = 0
 
-    def start_new_game(self, mode: str = "PvAI", difficulty: str = "Medium", human_color: Stone = Stone.WHITE) -> None:
-        """Configure players for the chosen mode/difficulty, start a match, and refresh the view."""
+    def start_new_game(
+        self,
+        mode: str = "PvAI",
+        difficulty: str = "Medium",
+        human_color: Stone = Stone.WHITE,
+        heuristic: Optional[HeuristicEvaluator] = None,
+        white_heuristic: Optional[HeuristicEvaluator] = None,
+        black_heuristic: Optional[HeuristicEvaluator] = None,
+    ) -> None:
+        """Configure players for the chosen mode/difficulty/heuristic, start a match, and refresh the view."""
         self._session_version += 1
         self._ai_thinking = False
 
@@ -65,9 +75,17 @@ class GameController:
                 HumanPlayer("White", Stone.WHITE),
                 HumanPlayer("Black", Stone.BLACK),
             ]
+        elif mode == "AIvAI":
+            depth = self._DIFFICULTY_DEPTHS.get(difficulty, 2)
+            white_ai = self._create_minimax_ai(depth, evaluator=white_heuristic or heuristic)
+            black_ai = self._create_minimax_ai(depth, evaluator=black_heuristic or heuristic)
+            self.game.players = [
+                AIPlayer("White (AI)", Stone.WHITE, ai=white_ai),
+                AIPlayer("Black (AI)", Stone.BLACK, ai=black_ai),
+            ]
         else:
             depth = self._DIFFICULTY_DEPTHS.get(difficulty, 2)
-            ai_engine = self._create_minimax_ai(depth)
+            ai_engine = self._create_minimax_ai(depth, evaluator=heuristic)
             if human_color == Stone.WHITE:
                 self.game.players = [
                     HumanPlayer("White", Stone.WHITE),
@@ -114,6 +132,9 @@ class GameController:
         if self.game.get_game_status() == GameStatus.IN_PROGRESS and self._is_ai_turn():
             self._schedule_ai_turn()
 
+        if self.game.get_game_status() == GameStatus.IN_PROGRESS and self._is_ai_turn():
+            self._schedule_ai_turn()
+
     def can_play_at(self, row: int, col: int) -> bool:
         """Return True if a human player can currently play at (row, col)."""
         if self._ai_thinking:
@@ -123,20 +144,6 @@ class GameController:
         if self._is_ai_turn():
             return False
         return PenteRules.is_valid_move(self.game.board, Move(row, col))
-
-    def request_ai_move(self) -> Optional[Move]:
-        """Compute and apply a move for the current AI player."""
-        if not self._is_ai_turn():
-            return None
-
-        ai_player: AIPlayer = self.game.current_player  # type: ignore[assignment]
-        opponent = self._get_opponent_player()
-        ai_move: Optional[Move] = ai_player.make_move(self.game.board, opponent)
-
-        if ai_move is not None:
-            self.game.make_move(ai_move)
-
-        return ai_move
 
     def update_game_display(self) -> None:
         """Synchronize the Tkinter view's board, turn label, and capture counts with Game."""
@@ -206,7 +213,29 @@ class GameController:
             if self.view is not None and hasattr(self.view, "get_selected_color")
             else Stone.WHITE
         )
-        self.start_new_game(mode=mode, difficulty=difficulty, human_color=human_color)
+        heuristic = (
+            self.view.get_selected_heuristic()
+            if self.view is not None and hasattr(self.view, "get_selected_heuristic")
+            else PatternHeuristicEvaluator()
+        )
+        white_heuristic = (
+            self.view.get_selected_white_heuristic()
+            if self.view is not None and hasattr(self.view, "get_selected_white_heuristic")
+            else None
+        )
+        black_heuristic = (
+            self.view.get_selected_black_heuristic()
+            if self.view is not None and hasattr(self.view, "get_selected_black_heuristic")
+            else None
+        )
+        self.start_new_game(
+            mode=mode,
+            difficulty=difficulty,
+            human_color=human_color,
+            heuristic=heuristic,
+            white_heuristic=white_heuristic,
+            black_heuristic=black_heuristic,
+        )
 
     def has_active_moves(self) -> bool:
         """Return True if a match is in progress and at least one stone is on the board."""
@@ -221,14 +250,31 @@ class GameController:
         return False
 
     def _sync_view_controls(self) -> None:
-        """Sync the view's mode, difficulty, and color widgets with the current game players."""
+        """Sync the view's mode, difficulty, color, and heuristic widgets with the current game players."""
         if self.view is None or not hasattr(self.view, "sync_controls"):
             return
 
-        ai_player = next((p for p in self.game.players if isinstance(p, AIPlayer)), None)
+        ai_players = [p for p in self.game.players if isinstance(p, AIPlayer)]
         human_player = next((p for p in self.game.players if isinstance(p, HumanPlayer)), None)
 
-        if ai_player is not None:
+        if len(ai_players) == 2 and human_player is None:
+            white_ai = next((p for p in ai_players if p.get_color() == Stone.WHITE), ai_players[0])
+            black_ai = next((p for p in ai_players if p.get_color() == Stone.BLACK), ai_players[1])
+            depth = getattr(getattr(white_ai, "_ai", None), "search_depth", 2)
+            difficulty = next(
+                (name for name, d in self._DIFFICULTY_DEPTHS.items() if d == depth),
+                "Medium",
+            )
+            white_heur = getattr(getattr(white_ai, "_ai", None), "evaluator", None)
+            black_heur = getattr(getattr(black_ai, "_ai", None), "evaluator", None)
+            self.view.sync_controls(
+                mode="AIvAI",
+                difficulty=difficulty,
+                white_heuristic=white_heur,
+                black_heuristic=black_heur,
+            )
+        elif ai_players:
+            ai_player = ai_players[0]
             mode = "PvAI"
             human_color = (
                 "Black"
@@ -240,13 +286,26 @@ class GameController:
                 (name for name, d in self._DIFFICULTY_DEPTHS.items() if d == depth),
                 "Medium",
             )
-            self.view.sync_controls(mode=mode, difficulty=difficulty, human_color=human_color)
+            heuristic = getattr(getattr(ai_player, "_ai", None), "evaluator", None)
+            self.view.sync_controls(
+                mode=mode,
+                difficulty=difficulty,
+                human_color=human_color,
+                heuristic=heuristic,
+            )
         elif self.game.players:
             self.view.sync_controls(mode="PvP")
 
-    def _create_minimax_ai(self, depth: int) -> MinimaxAI:
-        """Instantiate MinimaxAI with the requested search depth."""
-        return MinimaxAI(search_depth=depth)
+    def _create_minimax_ai(
+        self,
+        depth: int,
+        evaluator: Optional[HeuristicEvaluator] = None,
+    ) -> MinimaxAI:
+        """Instantiate MinimaxAI with the requested search depth and heuristic evaluator."""
+        return MinimaxAI(
+            search_depth=depth,
+            evaluator=evaluator if evaluator is not None else PatternHeuristicEvaluator(),
+        )
 
     def _is_ai_turn(self) -> bool:
         """Return True if the active player is an AIPlayer instance."""
@@ -298,6 +357,9 @@ class GameController:
 
         self.update_game_display()
         self._announce_if_game_over()
+
+        if self.game.get_game_status() == GameStatus.IN_PROGRESS and self._is_ai_turn():
+            self._schedule_ai_turn()
 
     def _handle_ai_error(self, error: Exception, session_version: int) -> None:
         """Reset thinking state and alert the user if the AI engine raises an exception."""
