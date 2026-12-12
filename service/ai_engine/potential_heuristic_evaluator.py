@@ -34,45 +34,45 @@ class PotentialHeuristicEvaluator(HeuristicEvaluator):
         player_captures: int,
         opponent_captures: int,
     ) -> int:
-        """Evaluate the board for `player` (side next to move) minus `opponent`."""
+        """Evaluate the board for `player` (player next to move) minus `opponent`."""
         opponent = Stone.BLACK if player is Stone.WHITE else Stone.WHITE
         bbox = self._compute_bounding_box(board)
-        player_score = self._evaluate_side(
+        player_score = self._evaluate_player(
             board=board,
             bbox=bbox,
-            side=player,
+            player=player,
             opp=opponent,
             is_my_turn=True,
-            side_captures=player_captures,
+            player_captures=player_captures,
             opp_captures=opponent_captures,
         )
-        opponent_score = self._evaluate_side(
+        opponent_score = self._evaluate_player(
             board=board,
             bbox=bbox,
-            side=opponent,
+            player=opponent,
             opp=player,
             is_my_turn=False,
-            side_captures=opponent_captures,
+            player_captures=opponent_captures,
             opp_captures=player_captures,
         )
         return player_score - opponent_score
 
     @staticmethod
-    def _evaluate_side(
+    def _evaluate_player(
         board: Board,
         bbox: tuple[int, int, int, int] | None,
-        side: Stone,
+        player: Stone,
         opp: Stone,
         is_my_turn: bool,
-        side_captures: int,
+        player_captures: int,
         opp_captures: int,
     ) -> int:
-        """Compute the total feature score for `side`."""
+        """Compute the total feature score for `player`."""
         score = HeuristicEvaluator.evaluate_captures(
             board=board,
-            side=side,
+            player=player,
             is_my_turn=is_my_turn,
-            side_captures=side_captures,
+            player_captures=player_captures,
             opp_captures=opp_captures,
             bbox=bbox,
         )
@@ -109,7 +109,7 @@ class PotentialHeuristicEvaluator(HeuristicEvaluator):
                             if cell == opp:
                                 blocked = True
                                 break
-                            if cell == side:
+                            if cell == player:
                                 stone_count += 1
                             else:
                                 empty_cells.append((nr, nc))
@@ -152,7 +152,7 @@ class PotentialHeuristicEvaluator(HeuristicEvaluator):
         for r in range(min_r, max_r + 1):
             row = grid[r]
             for c in range(min_c, max_c + 1):
-                if row[c] != side:
+                if row[c] != player:
                     continue
                 for dr in (-1, 0, 1):
                     nr = r + dr
@@ -163,7 +163,7 @@ class PotentialHeuristicEvaluator(HeuristicEvaluator):
                         if dr == 0 and dc == 0:
                             continue
                         nc = c + dc
-                        if 0 <= nc < size and nrow[nc] == side:
+                        if 0 <= nc < size and nrow[nc] == player:
                             if dr == 0 or dc == 0:
                                 score += PotentialHeuristicEvaluator.WEIGHT_ORTHO_NEIGHBOR
                             else:

@@ -124,7 +124,7 @@ class PatternHeuristicEvaluator(HeuristicEvaluator):
                 board,
                 player,
                 is_my_turn=True,
-                side_captures=player_captures,
+                player_captures=player_captures,
                 opp_captures=opponent_captures,
                 bbox=bbox,
             )
@@ -135,7 +135,7 @@ class PatternHeuristicEvaluator(HeuristicEvaluator):
                 board,
                 opponent,
                 is_my_turn=False,
-                side_captures=opponent_captures,
+                player_captures=opponent_captures,
                 opp_captures=player_captures,
                 bbox=bbox,
             )
