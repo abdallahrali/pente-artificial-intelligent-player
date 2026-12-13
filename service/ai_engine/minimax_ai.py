@@ -21,6 +21,7 @@ class MinimaxAI:
     def __init__(
         self,
         evaluator,
+        use_alpha_beta_pruning: bool = True,     
         time_limit: float = 1000.0,
         search_depth: int = 4,
     ):
@@ -31,6 +32,7 @@ class MinimaxAI:
         self._deadline = 0.0
         self._nodes = 0
         self._stop_event = None
+        self.use_alpha_beta_pruning = use_alpha_beta_pruning
 
     def find_best_move(self, board: Board, player: Stone, player_captures: int, opponent_captures: int) -> Move | None:
         """Search for the best move for the given player using iterative deepening."""
@@ -152,7 +154,7 @@ class MinimaxAI:
 
             best_score = max(best_score, score)
             alpha = max(alpha, best_score)
-            if best_score >= self.evaluator.WEIGHT_COMPLETE_PENTE or alpha >= beta:
+            if best_score >= self.evaluator.WEIGHT_COMPLETE_PENTE or (self.use_alpha_beta_pruning and alpha >= beta):
                 break
 
         return best_score
