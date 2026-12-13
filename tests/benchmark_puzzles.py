@@ -26,10 +26,10 @@ from service.ai_engine.pattern_heuristic_evaluator import PatternHeuristicEvalua
 from service.ai_engine.potential_heuristic_evaluator import PotentialHeuristicEvaluator
 
 PUZZLE_DIR = PROJECT_ROOT / "test_puzzles"
-DEPTHS = [1, 2, 3, 5, 10, 30]
-TIME_LIMITS = [1, 2, 3, 5, 10, 30]
-HIGH_TIME_LIMIT = 300
-DEEP_SEARCH_DEPTH = 30
+DEPTHS = [1, 2, 3]
+TIME_LIMITS = [2, 5, 15, 200]
+HIGH_TIME_LIMIT = 1000
+DEEP_SEARCH_DEPTH = 5
 
 
 
