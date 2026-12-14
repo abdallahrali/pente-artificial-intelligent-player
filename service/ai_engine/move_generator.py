@@ -9,7 +9,7 @@ from model.board_representation.move import Move
 from model.board_representation.stone import Stone
 from service.game_rules.pente_rules import PenteRules
 
-MAX_DISTANCE = 2  
+MAX_DISTANCE = 2
 
 BUCKET_ORDER = (
     "win",            

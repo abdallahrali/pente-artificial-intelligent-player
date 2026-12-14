@@ -39,20 +39,20 @@ class MinimaxAI:
         self.player_captures = player_captures
         self.opponent_captures = opponent_captures
 
-        legal_moves = MoveGenerator.generate_ai_moves(board, player, player_captures, opponent_captures)
-        if not legal_moves:
+        ai_moves = MoveGenerator.generate_ai_moves(board, player, player_captures, opponent_captures)
+        if not ai_moves:
             return None
 
-        if len(legal_moves) == 1:
-            return legal_moves[0]
+        if len(ai_moves) == 1:
+            return ai_moves[0]
 
-        return self.iterative_deepening(board, player, legal_moves, self.search_depth)
+        return self.iterative_deepening(board, player, ai_moves, self.search_depth)
 
-    def iterative_deepening(self, board: Board, player: Stone, legal_moves: list[Move], max_depth: int) -> Move | None:
+    def iterative_deepening(self, board: Board, player: Stone, ai_moves: list[Move], max_depth: int) -> Move | None:
         """Loop over depths 1..max_depth, calling minimax at each, until time_limit expires."""
         self._deadline = time.monotonic() + self.time_limit
         self._nodes = 0
-        best_move: Move | None = legal_moves[0]
+        best_move: Move | None = ai_moves[0]
         opponent = Stone.WHITE if player == Stone.BLACK else Stone.BLACK
 
         for depth in range(1, max_depth + 1):
@@ -62,7 +62,7 @@ class MinimaxAI:
                 alpha = float('-inf')
                 beta = float('inf')
 
-                for move in legal_moves:
+                for move in ai_moves:
                     board.place_stone(move, player)
                     captured_moves: list[Move] = []
                     try:
@@ -118,14 +118,14 @@ class MinimaxAI:
         if depth == 0:
             return self.evaluator.evaluate_board(board, current_player, my_captures, opp_captures)
 
-        legal_moves = MoveGenerator.generate_ai_moves(board, current_player, my_captures, opp_captures)
-        if not legal_moves:
+        ai_moves = MoveGenerator.generate_ai_moves(board, current_player, my_captures, opp_captures)
+        if not ai_moves:
             return self.evaluator.evaluate_board(board, current_player, my_captures, opp_captures)
 
         next_player = Stone.WHITE if current_player == Stone.BLACK else Stone.BLACK
         best_score = float('-inf')
 
-        for move in legal_moves:
+        for move in ai_moves:
             board.place_stone(move, current_player)
             captured_moves: list[Move] = []
             try:
