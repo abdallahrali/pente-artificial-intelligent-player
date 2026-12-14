@@ -1,9 +1,4 @@
-"""Benchmark runner for comparing Pente AI heuristics on cached puzzle samples.
-
-Runs two experiment suites across all heuristics registered in HEURISTICS:
-1. Depth sweep: depths [1, 2, 3, 5, 10, 30] with a high time limit.
-2. Time-limit sweep: time limits [1, 2, 3, 5, 10, 30] seconds at depth 30.
-"""
+"""Benchmark runner for comparing Pente AI heuristics on cached puzzle samples."""
 
 from __future__ import annotations
 
@@ -27,10 +22,11 @@ from service.ai_engine.potential_heuristic_evaluator import PotentialHeuristicEv
 
 PUZZLE_DIR = PROJECT_ROOT / "test_puzzles"
 DEPTHS = [1, 2, 3]
-TIME_LIMITS = [2, 5, 15, 200]
-HIGH_TIME_LIMIT = 1000
+TIME_LIMITS = [2, 5, 15, 30]
+HIGH_TIME_LIMIT = 100
 DEEP_SEARCH_DEPTH = 5
 
+use_alpha_beta_pruning = True
 
 
 HEURISTICS: dict[str, Any] = {
@@ -175,6 +171,7 @@ def run_benchmark(config: BenchmarkConfig, cases: list[PuzzleCase]) -> Benchmark
         time_limit=config.time_limit,
         search_depth=config.search_depth,
         evaluator=config.evaluator,
+        use_alpha_beta_pruning=use_alpha_beta_pruning,     
     )
     results = [evaluate_puzzle(case, ai) for case in cases]
     return summarize_results(results)

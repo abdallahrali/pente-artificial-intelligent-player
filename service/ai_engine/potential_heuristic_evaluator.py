@@ -20,12 +20,9 @@ class PotentialHeuristicEvaluator(HeuristicEvaluator):
     WEIGHT_IMMEDIATE_THREAT_WIN = HeuristicEvaluator.WEIGHT_IMMEDIATE_THREAT_WIN
     WEIGHT_COMPLETE_PENTE = HeuristicEvaluator.WEIGHT_COMPLETE_PENTE
 
-    
     WEIGHT_PIVOT_FORK = 1500
 
-    
-    WEIGHT_ORTHO_NEIGHBOR = 4
-    WEIGHT_DIAG_NEIGHBOR = 6
+    WEIGHT_NEIGHBOR = 5
 
     def evaluate_board(
         self,
@@ -165,8 +162,8 @@ class PotentialHeuristicEvaluator(HeuristicEvaluator):
                         nc = c + dc
                         if 0 <= nc < size and nrow[nc] == player:
                             if dr == 0 or dc == 0:
-                                score += PotentialHeuristicEvaluator.WEIGHT_ORTHO_NEIGHBOR
+                                score += PotentialHeuristicEvaluator.WEIGHT_NEIGHBOR
                             else:
-                                score += PotentialHeuristicEvaluator.WEIGHT_DIAG_NEIGHBOR
+                                score += PotentialHeuristicEvaluator.WEIGHT_NEIGHBOR
 
         return score

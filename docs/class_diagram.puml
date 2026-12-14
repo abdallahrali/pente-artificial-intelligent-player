@@ -1,0 +1,199 @@
+@startuml
+top to bottom direction
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam linetype ortho
+
+package "control" {
+    class GameController {
+        +game: Game
+        +persistence: GamePersistence
+        -_paused: bool
+        -_ai_thinking: bool
+        +start_new_game(mode: str, difficulty: str, human_color: Stone, heuristic: HeuristicEvaluator, white_heuristic: HeuristicEvaluator, black_heuristic: HeuristicEvaluator, depth: int, time_limit: float) None
+        +handle_player_move(move_or_row: Union[Move, int], col: int) None
+        +can_play_at(row: int, col: int) bool
+        +toggle_pause() None
+        +undo_move() None
+        +view_history_move(index: int) None
+        +save_session() None
+        +load_session(show_feedback: bool) None
+        +initialize_session() None
+        +update_game_display() None
+    }
+}
+
+package "model.game_management" {
+    class Game {
+        +board: Board
+        +players: list[Player]
+        +current_player: Player
+        +game_status: GameStatus
+        +move_history: list[dict]
+        +start_game() None
+        +make_move(move: Move) bool
+        +switch_turn() None
+        +get_game_status() GameStatus
+        +create_snapshot() GameState
+        +restore(state: GameState) None
+        +undo_last_move() bool
+    }
+
+    enum GameStatus {
+        NOT_STARTED
+        IN_PROGRESS
+        WHITE_WINS
+        BLACK_WINS
+        DRAW
+    }
+}
+
+package "model.board_representation" {
+    class Board {
+        -_size: int
+        -_grid: list[list[Stone]]
+        +in_bounds(row: int, col: int) bool
+        +get_stone(row: int, col: int) Stone
+        +place_stone(move: Move, stone: Stone) None
+        +remove_stone(row: int, col: int) None
+        +copy() Board
+        +is_empty(row: int, col: int) bool
+    }
+
+    class Move {
+        -_row: int
+        -_col: int
+    }
+
+    enum Stone {
+        EMPTY
+        WHITE
+        BLACK
+    }
+}
+
+package "model.players" {
+    abstract class Player {
+        #_name: str
+        #_color: Stone
+        #_captured_pairs: int
+        +get_color() Stone
+        +get_captured_pairs() int
+        +add_captured_pairs(count: int) None
+        +reset_captured_pairs() None
+    }
+
+    class HumanPlayer {
+    }
+
+    class AIPlayer {
+        -_ai: MinimaxAI
+        +make_move(board: Board, other_player: Player) Move
+    }
+}
+
+package "model.persistence" {
+    class GameState {
+        +board: Board
+        +players: list[Player]
+        +current_player_color: Stone
+        +game_status: GameStatus
+        +move_history: list[dict]
+    }
+}
+
+package "service.persistence" {
+    class GamePersistence {
+        +save_file_path: str
+        +save_game(state: GameState) None
+        +load_game() GameState
+    }
+}
+
+package "service.game_rules" {
+    class PenteRules {
+        +is_valid_move(board: Board, move: Move) bool
+        +apply_captures(board: Board, move: Move, color: Stone) list[Move]
+        +check_winner(board: Board, player: Player, move: Move) bool
+        +check_five_in_row(board: Board, player: Union[Player, Stone], move: Move) bool
+        +check_capture_win(player: Player) bool
+    }
+}
+
+package "service.ai_engine" {
+    class SearchTimeout <<exception>> {
+    }
+
+    class MinimaxAI {
+        +evaluator: HeuristicEvaluator
+        +search_depth: int
+        +time_limit: float
+        +use_alpha_beta_pruning: bool
+        +player_captures: int
+        +opponent_captures: int
+        +find_best_move(board: Board, player: Stone, player_captures: int, opponent_captures: int) Move
+        +iterative_deepening(board: Board, player: Stone, legal_moves: list[Move], max_depth: int) Move
+        +minimax(board: Board, depth: int, alpha: float, beta: float, current_player: Stone, my_captures: int, opp_captures: int) float
+    }
+
+    class MoveGenerator {
+        +generate_ai_moves(board: Board, player: Stone, player_captures: int, opponent_captures: int) list[Move]
+    }
+
+    abstract class HeuristicEvaluator {
+        +{abstract} evaluate_board(board: Board, player: Stone, player_captures: int, opponent_captures: int) int
+        +evaluate_captures(board: Board, player: Stone, is_my_turn: bool, player_captures: int, opp_captures: int) int
+    }
+
+    class PatternHeuristicEvaluator {
+        +evaluate_board(board: Board, player: Stone, player_captures: int, opponent_captures: int) int
+        +evaluate_patterns(board: Board, player: Stone, is_my_turn: bool) int
+    }
+
+    class PotentialHeuristicEvaluator {
+        +evaluate_board(board: Board, player: Stone, player_captures: int, opponent_captures: int) int
+    }
+}
+
+' Control & Game Management
+GameController --> Game : manages
+GameController --> GamePersistence : uses
+GameController ..> MinimaxAI : creates
+GameController ..> HeuristicEvaluator : configures
+GameController ..> PenteRules : checks
+
+Game *-- Board : owns
+Game *-- "2" Player : has
+Game --> GameStatus : status
+Game ..> PenteRules : enforces
+Game ..> GameState : creates / restores
+
+' Board
+Board --> Stone : stores
+
+' Players
+Player <|-- HumanPlayer
+Player <|-- AIPlayer
+AIPlayer o-- MinimaxAI : delegates to
+
+' Persistence
+GamePersistence ..> GameState : saves / loads
+
+' Rules
+PenteRules ..> Board
+PenteRules ..> Move
+PenteRules ..> Player
+
+' AI Engine (Strategy Pattern & Search)
+MinimaxAI o--> HeuristicEvaluator : uses strategy
+HeuristicEvaluator <|-- PatternHeuristicEvaluator
+HeuristicEvaluator <|-- PotentialHeuristicEvaluator
+MinimaxAI ..> MoveGenerator : generates moves
+MinimaxAI ..> PenteRules : simulates rules
+MinimaxAI ..> SearchTimeout : raises
+MoveGenerator ..> Board
+MoveGenerator ..> Move
+MoveGenerator ..> PenteRules
+HeuristicEvaluator ..> Board
+
+@enduml
